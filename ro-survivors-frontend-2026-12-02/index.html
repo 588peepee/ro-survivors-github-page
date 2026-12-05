@@ -218,6 +218,11 @@
       <div class="brand"><div class="brand-name"><span>RO</span><b>Survivors</b></div><small>Un survivors inspirado en Ragnarok Online</small></div>
       <div class="ro-window select-window">
         <div class="ro-title">Selección de personaje</div>
+        <div id="save-transfer-actions" class="hidden">
+          <button class="ro-btn small" type="button" id="save-export">Export save</button>
+          <button class="ro-btn small" type="button" id="save-import">Import save</button>
+          <input type="file" id="save-import-file" accept=".json,application/json" hidden>
+        </div>
         <div class="ro-body">
           <div id="slots"></div>
           <div id="slot-info" class="info-panel"></div>
