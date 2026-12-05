@@ -8,3 +8,19 @@
   padding: 8px 12px;
   border-bottom: 1px solid var(--ro-line);
 }
+
+.save-preview-characters details {
+  padding: 6px 0;
+  border-top: 1px solid var(--ro-line);
+  overflow-wrap: anywhere;
+}
+
+.save-preview-characters summary {
+  cursor: pointer;
+  font-weight: 800;
+}
+
+.save-preview-characters ul {
+  margin: 4px 0 0;
+  padding-inline-start: 24px;
+}

@@ -5456,6 +5456,8 @@ async function LV(){var c;const offline=isStandaloneGame();if(!offline&&!Zc())re
       translate:S,
       dialog:qe,
       describeCharacter:character=>Ju(character.job==="novice"?{...character,job:"swordsman"}:character),
+      describeEquipment:(character,inventory)=>zo({...character,equipped:character.equipped??{},inventory})
+        .map(({slot,inst})=>`${d(ua.find(entry=>entry.id===slot).name)} · ${ea(inst)}`),
       refresh:()=>window.dispatchEvent(new Event("ro-local-save-imported")),
       maxCharacters:bg,
       isJob:job=>job==="novice"||Wt.some(entry=>entry.id===job)||za.some(entry=>entry.id===job),
