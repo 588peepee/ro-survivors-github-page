@@ -148,7 +148,7 @@ function download(link) {
   }
 }
 
-export function installSaveTransfer({translate, dialog, describeCharacter, refresh, ...rules}) {
+export function installSaveTransfer({translate, dialog, describeCharacter, describeEquipment, refresh, ...rules}) {
   const actions = document.getElementById("save-transfer-actions");
   if (!actions) return;
   const exportButton = document.getElementById("save-export");
@@ -192,12 +192,42 @@ export function installSaveTransfer({translate, dialog, describeCharacter, refre
     showMessage(importTitle(), translate("Partida importada.", "Save imported.", "存檔已匯入。", "Save importado.", "セーブを読み込みました。"), backup);
   }
 
-  function preview(save) {
+  function exportSave(save) {
+    if (!isSelecting()) return;
+    const file = prepareDownload(save, "save");
+    try {
+      download(file.link);
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(file.url), 60_000);
+    }
+  }
+
+  function exportError(error) {
+    console.error("Export save", error);
+    showMessage(exportTitle(), translate("No se pudo exportar la partida.", "The save could not be exported.", "無法匯出存檔。", "Não foi possível exportar o save.", "セーブを書き出せませんでした。"));
+  }
+
+  function preview(save, exporting) {
     const characters = save.data[charactersKey];
     const runs = characters.filter(character => save.data[runPrefix + character.id]).length;
-    dialog(importTitle(), "", [
+    const confirm = exporting ? {
+      label: translate("Descargar JSON", "Download JSON", "下載 JSON", "Baixar JSON", "JSON をダウンロード"),
+      primary: true,
+      run: () => {
+        try {
+          exportSave(save);
+        } catch (error) {
+          exportError(error);
+        }
+      },
+    } : {
+      label: translate("Respaldar e importar", "Back up and import", "備份並匯入", "Fazer backup e importar", "バックアップして読み込む"),
+      primary: true,
+      run: () => importSave(save),
+    };
+    dialog(exporting ? exportTitle() : importTitle(), "", [
       {label: translate("Cancelar", "Cancel", "取消", "Cancelar", "キャンセル")},
-      {label: translate("Respaldar e importar", "Back up and import", "備份並匯入", "Fazer backup e importar", "バックアップして読み込む"), primary: true, run: () => importSave(save)},
+      confirm,
     ]);
     const body = document.getElementById("npc-text");
     const date = document.createElement("p");
@@ -211,9 +241,49 @@ export function installSaveTransfer({translate, dialog, describeCharacter, refre
     ];
     count.textContent = counts.map(([label, total]) => `${label} ${total}`).join(" · ");
     body.appendChild(count);
+
+    const sorted = [...characters].sort((left, right) => left.slot - right.slot);
+    if (exporting) {
+      const account = save.data[accountKey];
+      const inventory = account?.inventory ?? sorted.flatMap(character => character.inventory ?? []);
+      const cardStores = account?.cards ? [account.cards] : sorted.map(character => character.cards ?? {});
+      const cardCount = cardStores.flatMap(Object.values).reduce((total, amount) => total + amount, 0);
+      const overview = document.createElement("p");
+      overview.textContent = [
+        [translate("Piezas de equipo", "Gear pieces", "裝備", "Peças de equipamento", "装備"), inventory.length],
+        [translate("Cartas", "Cards", "卡片", "Cartas", "カード"), cardCount],
+        [translate("Mascotas", "Pets", "寵物", "Pets", "ペット"), Object.keys(save.data[petsKey]?.pets ?? {}).length],
+        [translate("Cosméticos", "Cosmetics", "外觀", "Cosméticos", "外見"), save.data[cosmeticsKey]?.owned?.length ?? 0],
+      ].map(([label, total]) => `${label} ${total}`).join(" · ");
+      body.appendChild(overview);
+
+      const entries = document.createElement("div");
+      entries.className = "save-preview-characters";
+      for (const [index, character] of sorted.entries()) {
+        const details = document.createElement("details");
+        details.open = index === 0;
+        const heading = document.createElement("summary");
+        heading.textContent = `${character.name} · ${describeCharacter(character)} · Base Lv ${character.level ?? 1} · Job Lv ${character.jobLevel ?? 1}`;
+        details.appendChild(heading);
+        const equipped = describeEquipment(character, inventory);
+        const itemList = document.createElement("ul");
+        for (const text of equipped.length ? equipped : [
+          translate("Sin equipo puesto", "No equipment worn", "未穿戴裝備", "Sem equipamento equipado", "装備なし"),
+        ]) {
+          const item = document.createElement("li");
+          item.textContent = text;
+          itemList.appendChild(item);
+        }
+        details.appendChild(itemList);
+        entries.appendChild(details);
+      }
+      body.appendChild(entries);
+      return;
+    }
+
     if (characters.length) {
       const list = document.createElement("ul");
-      for (const character of [...characters].sort((left, right) => left.slot - right.slot)) {
+      for (const character of sorted) {
         const row = document.createElement("li");
         row.textContent = `${character.name} · ${describeCharacter(character)} · Lv ${character.level ?? 1}`;
         list.appendChild(row);
@@ -241,12 +311,9 @@ export function installSaveTransfer({translate, dialog, describeCharacter, refre
   actions.classList.remove("hidden");
   exportButton.onclick = () => {
     try {
-      const file = prepareDownload(makeSave(readProgress(localStorage)), "save");
-      download(file.link);
-      setTimeout(() => URL.revokeObjectURL(file.url), 60_000);
+      preview(makeSave(readProgress(localStorage)), true);
     } catch (error) {
-      console.error("Export save", error);
-      showMessage(exportTitle(), translate("No se pudo exportar la partida.", "The save could not be exported.", "無法匯出存檔。", "Não foi possível exportar o save.", "セーブを書き出せませんでした。"));
+      exportError(error);
     }
   };
   importButton.onclick = () => input.click();
@@ -258,7 +325,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, refre
     try {
       if (file.size > maxFileBytes) throw new Error("Save file is too large");
       const save = readSave(await file.text(), rules);
-      if (isSelecting()) preview(save);
+      if (isSelecting()) preview(save, false);
     } catch (error) {
       console.error("Read save", error);
       if (isSelecting()) {
