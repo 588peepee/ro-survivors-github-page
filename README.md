@@ -1,8 +1,8 @@
-# RO Survivors 網頁版
+# RO Survivors github page 網頁版
 
 RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選擇職業、迎戰一波波怪物，並在升級時挑選技能。這個版本可直接在瀏覽器用訪客模式單機遊玩，免安裝、免註冊。
 
-**[開始遊戲（原專案網頁版）](https://unknown-ai-game.github.io/ro-survivors-github-page/)**
+**[開始遊戲（原專案網頁版）](https://unknown-ai-game.github.io/ro-survivors-github-page/) （展示用，請玩自己的 github page，避免爆流量）**
 
 **[加入 Discord 討論區](https://discord.gg/XMHsHVp2Vf)**
 
