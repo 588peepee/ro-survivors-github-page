@@ -17,7 +17,7 @@ OWN-WORLD: Preserve the game's blue beveled windows, light message surfaces, exi
 
 STORY: Choose a saved character, enter the south gate, click or use movement keys, and send a short message. Online, reconnecting, failed, and leaving states stay visible and recoverable.
 
-FIRST VIEWPORT: Native south-gate terrain fills the screen, including tall viewports and north-edge positions. The town camera stops at the textured terrain edge and limits horizon-revealing zoom while keeping names and speech bubbles visible. A small place/status panel and bounded-area minimap establish location; an exit action sits at the top; the chat log and send field sit below. Mobile keeps movement controls clear. Movement stops at the boundary without a drawn world-space border, as requested by the user.
+FIRST VIEWPORT: Native south-gate terrain fills the screen, including tall viewports and north-edge positions. The town camera stops at the textured terrain edge and limits horizon-revealing zoom while keeping names and speech bubbles visible. A small place/status panel and bounded-area minimap establish location; an exit action sits at the top; the original native chat log, input, expression picker, resize controls and mobile toggle remain below, connected to the town. Only the local and general tabs remain; trade and language channels are removed. Mobile keeps movement controls clear. Movement stops at the boundary without a drawn world-space border, as requested by the user.
 
 FORM: seed: none (pinned). User: “同一張地圖走動、聊天，頭上會冒對話框。地圖先固定用普隆德拉南門那張，且限定走動範圍。”
 

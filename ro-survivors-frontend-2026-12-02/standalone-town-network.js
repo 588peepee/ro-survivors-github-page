@@ -1,14 +1,14 @@
 import { TOWN_MAP, TOWN_VERSION, CHAT_INTERVAL, cleanText, validPeerId, parsePeer, validateMotion } from "./standalone-town-protocol.js";
 
-export async function createTownNetwork({ config, id, metadata, area, jobs, equipment, onPeer, onMotion, onLeave, onChat, onStatus, onCount, clientFactory }) {
+export async function createTownNetwork({ config, id, metadata, area, jobs, equipment, onPeer, onMotion, onLeave, onChat, onEmote = () => {}, onStatus, onCount, clientFactory }) {
   const createClient = clientFactory ?? (await import("./vendor/supabase-client.js")).createClient;
   const client = createClient(config.supabaseUrl, config.publishableKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     realtime: { heartbeatIntervalMs: 20000 },
   });
-  const peers = new Map(), pending = new Map(), chatTimes = new Map(), chatIds = new Set(), awaitingState = new Set();
+  const peers = new Map(), pending = new Map(), chatTimes = new Map(), chatIds = new Set(), emoteTimes = new Map(), awaitingState = new Set();
   let disposed = false, online = false, roomReady = false, inboxReady = false, trackedSeq = -1;
-  let lastChat = -Infinity, trackingTimer = null, connectTimer = null;
+  let lastChat = -Infinity, lastEmote = -Infinity, trackingTimer = null, connectTimer = null;
   const channelName = config.room;
   const inbox = client.channel(`${channelName}:inbox:${id}`, { config: { broadcast: { ack: true, self: false } } });
   const room = client.channel(channelName, { config: { broadcast: { ack: true, self: false }, presence: { key: id } } });
@@ -39,12 +39,21 @@ export async function createTownNetwork({ config, id, metadata, area, jobs, equi
     const peer = peers.get(peerId);
     if (!peer || !value || !validPeerId(value.messageId) || typeof value.text !== "string" || value.text.length > 640) return;
     if (chatIds.has(value.messageId)) return;
+    const channel = value.channel ?? "local";
+    if (!["local", "general"].includes(channel)) return;
     const now = performance.now(), text = cleanText(value.text);
     if (!text || now - (chatTimes.get(peerId) ?? -Infinity) < CHAT_INTERVAL * 0.8) return;
     chatTimes.set(peerId, now);
     chatIds.add(value.messageId);
     if (chatIds.size > 300) chatIds.delete(chatIds.values().next().value);
-    onChat({ id: peerId, name: peer.name, text, messageId: value.messageId, self: false });
+    onChat({ id: peerId, name: peer.name, text, channel, messageId: value.messageId, self: false });
+  }
+  function receiveEmote(peerId, value) {
+    if (!peers.has(peerId) || !Number.isInteger(value) || value < 0 || value > 97) return;
+    const now = performance.now();
+    if (now - (emoteTimes.get(peerId) ?? -Infinity) < CHAT_INTERVAL * 0.8) return;
+    emoteTimes.set(peerId, now);
+    onEmote(peerId, value);
   }
   function receive(message) {
     if (disposed || !online || !message || message.v !== TOWN_VERSION || message.map !== TOWN_MAP || message.id === id || !validPeerId(message.id)) return;
@@ -53,10 +62,11 @@ export async function createTownNetwork({ config, id, metadata, area, jobs, equi
       else if (awaitingState.size < 500) awaitingState.add(message.id);
       return;
     }
-    if (!["motion", "chat"].includes(message.kind)) return;
+    if (!["motion", "chat", "emote"].includes(message.kind)) return;
     if (!peers.has(message.id)) { buffer(message.id, { kind: message.kind, value: message.payload }); return; }
     if (message.kind === "motion") receiveMotion(message.id, message.payload);
-    else receiveChat(message.id, message.payload);
+    else if (message.kind === "chat") receiveChat(message.id, message.payload);
+    else receiveEmote(message.id, message.payload);
   }
   async function sendState(to) {
     if (!isCurrent() || !peers.has(to)) return;
@@ -83,13 +93,14 @@ export async function createTownNetwork({ config, id, metadata, area, jobs, equi
       for (const message of buffered ?? []) {
         if (message.kind === "state") receiveState(message.value);
         else if (message.kind === "motion") receiveMotion(peerId, message.value);
-        else receiveChat(peerId, message.value);
+        else if (message.kind === "chat") receiveChat(peerId, message.value);
+        else receiveEmote(peerId, message.value);
       }
       if (awaitingState.delete(peerId)) void sendState(peerId).catch(() => {});
     }
     for (const peerId of peers.keys()) {
       if (active.has(peerId)) continue;
-      peers.delete(peerId); chatTimes.delete(peerId); pending.delete(peerId); awaitingState.delete(peerId);
+      peers.delete(peerId); chatTimes.delete(peerId); emoteTimes.delete(peerId); pending.delete(peerId); awaitingState.delete(peerId);
       onLeave(peerId);
     }
     count();
@@ -118,7 +129,7 @@ export async function createTownNetwork({ config, id, metadata, area, jobs, equi
     online = false;
     clearInterval(trackingTimer);
     for (const peerId of peers.keys()) onLeave(peerId);
-    peers.clear(); pending.clear(); awaitingState.clear(); chatTimes.clear();
+    peers.clear(); pending.clear(); awaitingState.clear(); chatTimes.clear(); emoteTimes.clear();
     count(); status("reconnecting");
   }
   function subscription(kind, value) {
@@ -148,14 +159,20 @@ export async function createTownNetwork({ config, id, metadata, area, jobs, equi
   return Object.freeze({
     get online() { return online && !disposed; },
     sendMotion: motion => broadcast("motion", motion),
-    async sendChat(value) {
+    async sendChat(value, channel = "local") {
       const text = cleanText(value), now = performance.now();
       if (!text || !isCurrent()) return { ok: false, reason: "offline" };
+      if (!["local", "general"].includes(channel)) return { ok: false, reason: "channel" };
       if (now - lastChat < CHAT_INTERVAL) return { ok: false, reason: "wait" };
       lastChat = now;
       const messageId = crypto.randomUUID();
-      const ok = await broadcast("chat", { text, messageId });
-      return { ok, text, messageId, reason: ok ? null : "offline" };
+      const ok = await broadcast("chat", { text, channel, messageId });
+      return { ok, text, channel, messageId, reason: ok ? null : "offline" };
+    },
+    async sendEmote(value) {
+      if (!isCurrent() || !Number.isInteger(value) || value < 0 || value > 97 || performance.now() - lastEmote < CHAT_INTERVAL) return false;
+      lastEmote = performance.now();
+      return broadcast("emote", value);
     },
     resync() { if (isCurrent()) void broadcast("hello", {}); },
     async close() {
@@ -165,7 +182,7 @@ export async function createTownNetwork({ config, id, metadata, area, jobs, equi
       const removal = client.removeAllChannels();
       client.realtime.disconnect();
       await removal;
-      peers.clear(); pending.clear(); awaitingState.clear(); chatTimes.clear(); chatIds.clear();
+      peers.clear(); pending.clear(); awaitingState.clear(); chatTimes.clear(); chatIds.clear(); emoteTimes.clear();
     },
   });
 }

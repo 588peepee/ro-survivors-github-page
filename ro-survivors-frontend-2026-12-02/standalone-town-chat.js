@@ -1,0 +1,82 @@
+import { MAX_CHAT_LENGTH, cleanText } from "./standalone-town-protocol.js";
+
+// Reuse the game's chat controller and existing DOM, including its tabs,
+// history, expression picker, keyboard focus and mobile collapse controls.
+export function createNativeTownChat({ lobby, createChat, getNetwork, name }) {
+  let disposed = false, composing = false;
+  const chat = createChat({
+    send(channel, draft) {
+      if (!getNetwork()?.online) return false;
+      void send(channel, draft);
+      return true;
+    },
+    whisper() { return false; },
+    emote(value) {
+      if (!getNetwork()?.online) return;
+      void getNetwork().sendEmote(value).then(ok => {
+        if (ok && !disposed) lobby.showEmote(lobby.myId, value);
+      }).catch(() => {});
+    },
+    command(text) { return lobby.command(text); },
+    onFocus() { lobby.keys.clear(); lobby.movePath = null; },
+    pick() { chat.system("南門目前尚未啟用私聊。"); },
+    setLang() {},
+  });
+  const { root, input, log, form } = chat;
+  root.lang = "zh-Hant";
+  root.setAttribute("aria-label", "南門聊天室");
+  input.maxLength = MAX_CHAT_LENGTH;
+  input.setAttribute("aria-label", "聊天訊息");
+  log.setAttribute("role", "log");
+  log.setAttribute("aria-live", "polite");
+  log.setAttribute("aria-relevant", "additions");
+  log.setAttribute("aria-label", "聊天紀錄");
+  const startComposition = () => { composing = true; };
+  const endComposition = () => { composing = false; };
+  const submit = event => {
+    if (composing) { event.preventDefault(); event.stopImmediatePropagation(); }
+  };
+  input.addEventListener("compositionstart", startComposition);
+  input.addEventListener("compositionend", endComposition);
+  form.addEventListener("submit", submit, true);
+  async function send(channel, draft) {
+    if (!cleanText(draft)) return;
+    try {
+      const result = await getNetwork().sendChat(draft, channel);
+      if (disposed) return;
+      if (result.ok) {
+        chat.push({ ch: result.channel, name, text: result.text, self: true });
+        lobby.bubble(lobby.myId, result.text);
+        return;
+      }
+      if (!input.value) input.value = draft;
+      chat.system(result.reason === "wait" ? "請稍候片刻再傳送。" : "訊息尚未送出，請重新連線後再試。");
+    } catch {
+      if (disposed) return;
+      if (!input.value) input.value = draft;
+      chat.system("訊息尚未送出，請稍後重試。");
+    }
+  }
+  return {
+    chat, input,
+    status(online) {
+      input.disabled = !online;
+      chat.chBtn.disabled = !online;
+      chat.emoteBtn.disabled = !online;
+      input.placeholder = online ? "Enter 聊天，寫下想說的話…" : "正在連線，請稍候…";
+    },
+    message(message) {
+      chat.push({ ch: message.channel ?? "local", name: message.name, text: message.text, self: false });
+    },
+    system(text) { chat.system(text); },
+    destroy() {
+      if (disposed) return;
+      disposed = true;
+      input.removeEventListener("compositionstart", startComposition);
+      input.removeEventListener("compositionend", endComposition);
+      form.removeEventListener("submit", submit, true);
+      root.removeAttribute("aria-label");
+      chat.destroy();
+    },
+  };
+}

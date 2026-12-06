@@ -57,6 +57,7 @@ async function participant(name, mobile = false, gender = "m") {
   await page.locator("#btn-town").click();
   await page.locator('#south-gate-town[data-connection="online"]').waitFor({ timeout: 120000 });
   await page.locator("#loading").waitFor({ state: "hidden", timeout: 120000 });
+  if (mobile) await page.locator("#chat-toggle").click();
   return { context, page };
 }
 try {
@@ -66,6 +67,12 @@ try {
   for (const person of [alice, bob]) await person.page.locator('#south-gate-town[data-players="2"]').waitFor({ timeout: 30000 });
   await bob.page.waitForFunction(() => [...window.__townHarness.lobby().others.values()].some(other => !!other.player), null, { timeout: 30000 });
   report.twoParticipants = true;
+  for (const person of [alice, bob]) {
+    assert.equal(await person.page.locator(".town-chat").count(), 0, "use the native chat rather than a second window");
+    assert.deepEqual(await person.page.locator("#chat-tabs .chat-tab").evaluateAll(nodes => nodes.map(node => [...node.classList].find(c => ["local", "general", "trade", "cn", "ind", "jp", "party"].includes(c)))), ["local", "general"]);
+    assert.equal(await person.page.locator("#chat-input").isEnabled(), true, "guest town participants can chat without an original-site account");
+  }
+  report.nativeChatReused = true;
   const target = await alice.page.evaluate(() => {
     const lobby = window.__townHarness.lobby(), size = window.__townHarness.cellSize, p = lobby.player;
     const candidates = [];
@@ -90,16 +97,48 @@ try {
     const other = window.__townHarness.lobby().others.get(pose.id); return other?.player && Math.hypot(other.x - pose.x, other.y - pose.y) < 3;
   }, pose, { timeout: 15000 });
   report.movement = pose;
-  await alice.page.locator("#town-chat-input").fill("大家好，南門見！");
-  await alice.page.locator("#town-chat-input").press("Enter");
-  await bob.page.getByRole("log").getByText("大家好，南門見！", { exact: true }).waitFor({ timeout: 15000 });
+  await alice.page.locator("#chat-input").fill("注音輸入尚未選字");
+  await alice.page.locator("#chat-input").dispatchEvent("compositionstart");
+  await alice.page.locator("#chat-form").dispatchEvent("submit");
+  assert.equal(await alice.page.locator("#chat-input").inputValue(), "注音輸入尚未選字");
+  assert.equal(await bob.page.locator("#chat-log").getByText("注音輸入尚未選字", { exact: false }).count(), 0);
+  await alice.page.locator("#chat-input").dispatchEvent("compositionend");
+  report.compositionPreserved = true;
+  await alice.page.locator("#chat-input").fill("大家好，南門見！");
+  await alice.page.locator("#chat-input").press("Enter");
+  await bob.page.getByRole("log").getByText("大家好，南門見！", { exact: false }).waitFor({ timeout: 15000 });
   await bob.page.waitForFunction(id => window.__townHarness.lobby().bubbles.get(id)?.el.textContent === "大家好，南門見！", pose.id);
-  await alice.page.getByRole("log").getByText("大家好，南門見！", { exact: true }).waitFor();
+  await alice.page.getByRole("log").getByText("大家好，南門見！", { exact: false }).waitFor();
   await alice.page.waitForFunction(() => {
     const lobby = window.__townHarness.lobby(), bubble = lobby.bubbles.get(lobby.myId)?.el;
-    return bubble && Number(getComputedStyle(bubble).opacity) > 0.95 && document.querySelector("#town-chat-input").value === "";
+    return bubble && Number(getComputedStyle(bubble).opacity) > 0.95 && document.querySelector("#chat-input").value === "";
   });
   report.chatAndBubble = true;
+  const originalWidth = await alice.page.locator("#lobby-chat").evaluate(el => el.getBoundingClientRect().width);
+  await alice.page.locator("#chat-bigger").click();
+  assert.ok(await alice.page.locator("#lobby-chat").evaluate(el => el.getBoundingClientRect().width) > originalWidth);
+  await alice.page.locator("#chat-smaller").click();
+  await alice.page.locator("#chat-tabs .general").click();
+  await bob.page.locator("#chat-tabs .general").click();
+  await alice.page.waitForTimeout(1000);
+  await alice.page.locator("#chat-input").fill("一般頻道測試");
+  await alice.page.locator("#chat-input").press("Enter");
+  await bob.page.locator("#chat-log .general").filter({hasText:"一般頻道測試"}).waitFor();
+  await bob.page.locator("#chat-tabs .local").click();
+  assert.equal(await bob.page.locator("#chat-log .general").filter({hasText:"一般頻道測試"}).count(),0);
+  await alice.page.locator("#chat-tabs .local").click();
+  report.nativeChannelsAndSize = true;
+  await alice.page.locator("#chat-input").fill('/w "南門測試乙" 私聊未啟用測試');
+  await alice.page.locator("#chat-input").press("Enter");
+  await alice.page.locator("#chat-log .system").filter({hasText:"南門目前尚未啟用私聊"}).waitFor();
+  assert.equal(await alice.page.locator("#chat-input").inputValue(), '/w "南門測試乙" 私聊未啟用測試');
+  assert.equal(await bob.page.locator("#chat-log").getByText("私聊未啟用測試",{exact:false}).count(),0,"private syntax must never leak into room broadcasts");
+  report.privateCommandsStayLocal = true;
+  await alice.page.locator("#chat-input").fill("");
+  await alice.page.locator("#chat-emote").click();
+  await alice.page.locator("#emote-panel .emote-cell").first().click();
+  await bob.page.waitForFunction(() => window.__townHarness.lobby().emotes.length > 0);
+  report.nativeEmotes = true;
   await alice.page.screenshot({ path: fileURLToPath(new URL("desktop.png", results)), animations: "disabled" });
   await bob.page.screenshot({ path: fileURLToPath(new URL("second-player.png", results)) });
   await alice.page.setViewportSize({ width: 800, height: 540 });
@@ -107,11 +146,11 @@ try {
   await alice.page.setViewportSize({ width: 1280, height: 900 });
   await alice.page.waitForTimeout(1000);
   const hostile = "<img src=x onerror=window.__townXss=true>";
-  await alice.page.locator("#town-chat-input").fill(hostile);
-  await alice.page.locator("#town-chat-input").press("Enter");
-  await bob.page.getByRole("log").getByText(hostile, { exact: true }).waitFor();
+  await alice.page.locator("#chat-input").fill(hostile);
+  await alice.page.locator("#chat-input").press("Enter");
+  await bob.page.getByRole("log").getByText(hostile, { exact: false }).waitFor();
   assert.equal(await bob.page.evaluate(() => !!window.__townXss), false);
-  assert.equal(await bob.page.locator("#town-chat-log img").count(), 0);
+  assert.equal(await bob.page.locator("#chat-log img").count(), 0);
   report.chatTextSafety = true;
   await bob.context.close();
   await alice.page.locator('#south-gate-town[data-players="1"]').waitFor({ timeout: 15000 });
@@ -123,15 +162,21 @@ try {
   report.lateJoinPosition = true;
   await mobile.context.setOffline(true);
   await mobile.page.locator('#south-gate-town[data-connection="reconnecting"]').waitFor({ timeout: 10000 });
-  await alice.page.locator('#south-gate-town[data-players="1"]').waitFor({ timeout: 15000 });
+  // A severed connection cannot send a Presence leave; allow the server's
+  // heartbeat timeout to expire rather than assuming immediate removal.
+  await alice.page.locator('#south-gate-town[data-players="1"]').waitFor({ timeout: 60000 });
   await mobile.context.setOffline(false);
   await mobile.page.locator('#south-gate-town[data-connection="online"][data-players="2"]').waitFor({ timeout: 30000 });
   await alice.page.locator('#south-gate-town[data-players="2"]').waitFor({ timeout: 15000 });
   report.reconnection = true;
-  await mobile.page.locator("#town-chat-input").fill("手機也到南門了！");
-  await mobile.page.locator("#town-chat-input").press("Enter");
-  await alice.page.getByRole("log").getByText("手機也到南門了！", { exact: true }).waitFor();
-  await mobile.page.getByRole("log").getByText("手機也到南門了！", { exact: true }).waitFor();
+  await mobile.page.locator("#chat-input").fill("手機也到南門了！");
+  await mobile.page.locator("#chat-input").press("Enter");
+  await alice.page.getByRole("log").getByText("手機也到南門了！", { exact: false }).waitFor();
+  await mobile.page.getByRole("log").getByText("手機也到南門了！", { exact: false }).waitFor();
+  const mobileChat = await mobile.page.locator("#lobby-chat").boundingBox();
+  const mobileMap = await mobile.page.locator(".town-minimap").boundingBox();
+  assert.ok(mobileChat.y >= mobileMap.y + mobileMap.height + 8, "mobile chat must not sit behind the minimap");
+  assert.ok(mobileChat.x >= 0 && mobileChat.x + mobileChat.width <= 390 && mobileChat.y + mobileChat.height <= 844, "mobile native controls must fit the viewport");
   await mobile.page.screenshot({ path: fileURLToPath(new URL("mobile.png", results)), animations: "disabled" });
   assert.equal(await mobile.page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
   report.boundary = await alice.page.evaluate(() => {

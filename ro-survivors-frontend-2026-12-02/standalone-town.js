@@ -1,9 +1,10 @@
 import {
-  TOWN_MAP, TOWN_VERSION, MAX_CHAT_LENGTH, MAX_PATH_POINTS,
-  createTownArea, cleanText, sampleMotion, validateMotion,
+  TOWN_MAP, TOWN_VERSION, MAX_PATH_POINTS,
+  createTownArea, sampleMotion, validateMotion,
 } from "./standalone-town-protocol.js";
 import { createTownNetwork } from "./standalone-town-network.js";
 import { installTownCameraGuard } from "./standalone-town-camera.js";
+import { createNativeTownChat } from "./standalone-town-chat.js";
 
 export function prepareSouthGateMap(source, cellSize, tileSize) {
   const area = createTownArea(source.walk, cellSize);
@@ -19,97 +20,51 @@ export function prepareSouthGateMap(source, cellSize, tileSize) {
   return { map, area };
 }
 
-function createUI(lobby, area, onExit, onRetry) {
+function createUI(lobby, area, onExit, onRetry, chatUI) {
   const root = document.createElement("div");
   root.id = "south-gate-town";
   root.lang = "zh-Hant";
   root.innerHTML = `
     <div class="town-heading ro-window">
       <div class="ro-title" role="heading" aria-level="1">普隆德拉南門</div>
-      <div class="town-place-body"><strong>南門入口廣場</strong><span id="town-connection" role="status">正在連線…</span></div>
+      <div class="town-place-body"><strong>南門入口廣場</strong><span id="town-connection" role="status">正在連線…</span><button class="ro-btn small" id="town-retry" type="button" hidden>重新連線</button></div>
     </div>
     <div class="town-actions"><button class="ro-btn" id="town-exit" type="button">離開廣場</button></div>
     <aside class="town-minimap ro-window" aria-label="南門活動範圍小地圖">
       <div class="ro-title">活動範圍 <span id="town-count">0 人</span></div>
       <div class="town-minimap-image"><img src="assets/maps/prt_fild08/minimap.png" alt="普隆德拉南門地圖" draggable="false"><span class="town-map-bounds"></span><i class="town-map-self"></i></div>
       <span id="town-coordinates" class="town-coordinates"></span>
-    </aside>
-    <section class="town-chat ro-window" aria-label="南門聊天室">
-      <div class="ro-title town-chat-title"><span>廣場聊天</span><button type="button" id="town-chat-toggle" aria-expanded="true" aria-controls="town-chat-log">收合紀錄</button></div>
-      <div id="town-chat-log" role="log" aria-live="polite" aria-relevant="additions" aria-label="聊天紀錄"></div>
-      <form id="town-chat-form" autocomplete="off">
-        <label class="town-sr-only" for="town-chat-input">聊天訊息</label>
-        <input id="town-chat-input" type="text" maxlength="${MAX_CHAT_LENGTH}" enterkeyhint="send" placeholder="Enter 聊天，寫下想說的話…" disabled>
-        <button class="ro-btn" id="town-chat-send" type="submit" disabled>傳送</button>
-      </form>
-      <div class="town-chat-footer"><span id="town-chat-hint" role="status">點地或 WASD 移動，Enter 聊天</span><button class="ro-btn small" id="town-retry" type="button" hidden>重新連線</button></div>
-    </section>`;
+    </aside>`;
   document.getElementById("lobby-ui").append(root);
   const $ = selector => root.querySelector(selector);
-  const input = $("#town-chat-input"), send = $("#town-chat-send"), log = $("#town-chat-log");
-  let connected = false, sending = false, composing = false;
-  const refresh = () => { input.disabled = !connected; send.disabled = !connected || sending || !cleanText(input.value); };
   $("#town-exit").addEventListener("click", onExit);
   $("#town-retry").addEventListener("click", onRetry);
-  input.addEventListener("input", refresh);
-  input.addEventListener("compositionstart", () => { composing = true; });
-  input.addEventListener("compositionend", () => { composing = false; });
-  input.addEventListener("keydown", event => {
-    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); input.blur(); }
-  });
-  $("#town-chat-toggle").addEventListener("click", () => {
-    const collapsed = root.classList.toggle("town-chat-collapsed");
-    $("#town-chat-toggle").setAttribute("aria-expanded", String(!collapsed));
-    $("#town-chat-toggle").textContent = collapsed ? "展開紀錄" : "收合紀錄";
-  });
-  const rect = $(".town-map-bounds");
-  const viewport = window.visualViewport;
-  const resize = () => root.style.setProperty("--town-keyboard-bottom", `${viewport ? Math.max(0, innerHeight - viewport.height - viewport.offsetTop) : 0}px`);
-  viewport?.addEventListener("resize", resize);
-  viewport?.addEventListener("scroll", resize);
-  resize();
-  Object.assign(rect.style, {
+  Object.assign($(".town-map-bounds").style, {
     left: `${area.bounds.x0 / area.w * 100}%`, top: `${area.bounds.y0 / area.h * 100}%`,
     width: `${(area.bounds.x1 - area.bounds.x0) / area.w * 100}%`, height: `${(area.bounds.y1 - area.bounds.y0) / area.h * 100}%`,
   });
   return {
-    root, input,
-    get composing() { return composing; },
-    form: $("#town-chat-form"),
-    hint(text) { $("#town-chat-hint").textContent = text; },
-    busy(value) { sending = value; refresh(); },
-    clearDraft(original) { if (input.value === original) input.value = ""; refresh(); },
+    root,
     status(value) {
-      connected = value === "online";
       root.dataset.connection = value;
       $("#town-connection").textContent = ({ online: "已連線", connecting: "正在連線…", reconnecting: "連線中斷，正在重連…", error: "暫時無法連線" })[value] ?? "已離線";
       $("#town-retry").hidden = !["error", "reconnecting"].includes(value);
-      refresh();
+      chatUI.status(value === "online");
     },
     count(number) { $("#town-count").textContent = `${number} 人`; root.dataset.players = String(number); },
-    message({ name, text, self = false, system = false }) {
-      const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 36;
-      const line = document.createElement("div");
-      line.className = `town-message${self ? " self" : ""}${system ? " system" : ""}`;
-      if (name) { const who = document.createElement("b"); who.textContent = name; line.append(who, document.createTextNode("：")); }
-      const body = document.createElement("span"); body.textContent = text; line.append(body); log.append(line);
-      while (log.childElementCount > 80) log.firstElementChild.remove();
-      if (nearBottom || self) log.scrollTop = log.scrollHeight;
-    },
     frame() {
       const x = lobby.player.x, y = lobby.player.y;
       const point = $(".town-map-self");
       point.style.left = `${x / (area.w * area.cellSize) * 100}%`;
       point.style.top = `${y / (area.h * area.cellSize) * 100}%`;
-      const coordinates = `${Math.floor(x / area.cellSize)}, ${area.h - 1 - Math.floor(y / area.cellSize)}`;
-      $("#town-coordinates").textContent = coordinates;
+      $("#town-coordinates").textContent = `${Math.floor(x / area.cellSize)}, ${area.h - 1 - Math.floor(y / area.cellSize)}`;
       root.dataset.x = String(Math.round(x)); root.dataset.y = String(Math.round(y));
     },
-    destroy() { viewport?.removeEventListener("resize", resize); viewport?.removeEventListener("scroll", resize); root.remove(); },
+    destroy() { root.remove(); },
   };
 }
 
-export function mountSouthGateTown({ lobby, area, camera, tileSize, name, look, jobs, equipment, encodeFacing, applyPeerPose, onExit, configLoader }) {
+export function mountSouthGateTown({ lobby, area, camera, tileSize, name, look, jobs, equipment, encodeFacing, applyPeerPose, createChat, onExit, configLoader }) {
   const id = crypto.randomUUID(), remote = new Map();
   const restoreCamera = installTownCameraGuard(lobby, area, camera, tileSize);
   let disposed = false, network = null, bootGeneration = 0;
@@ -120,8 +75,10 @@ export function mountSouthGateTown({ lobby, area, camera, tileSize, name, look, 
   lobby.classDef = { ...lobby.classDef, speed: lobby.classDef.speed };
   lobby.nameLabel.classList.remove("guest");
   document.body.classList.add("in-south-gate-town");
-  const ui = createUI(lobby, area, onExit, () => void boot());
-  ui.message({ system: true, text: "歡迎來到南門入口廣場。請在小地圖標示的範圍內活動。" });
+  const chatUI = createNativeTownChat({ lobby, createChat, getNetwork: () => network, name });
+  lobby.chat = chatUI.chat;
+  const ui = createUI(lobby, area, onExit, () => void boot(), chatUI);
+  chatUI.system("歡迎來到南門入口廣場。請在小地圖標示的範圍內活動。");
   const makeMotion = () => {
     const p = lobby.player;
     const base = { x: p.x, y: p.y, at: Date.now(), seq, f: encodeFacing(p) };
@@ -181,14 +138,15 @@ export function mountSouthGateTown({ lobby, area, camera, tileSize, name, look, 
       const next = await createTownNetwork({ config, id, metadata, area, jobs, equipment, onPeer: addPeer, onMotion: setMotion, onLeave: leave,
         onStatus: value => { if (!disposed && generation === bootGeneration) ui.status(value); },
         onCount: number => { if (!disposed && generation === bootGeneration) ui.count(number); },
-        onChat: message => { if (!disposed) { ui.message(message); lobby.bubble(message.id, message.text); } },
+        onChat: message => { if (!disposed) { chatUI.message(message); lobby.bubble(message.id, message.text); } },
+        onEmote: (peerId, value) => { if (!disposed) lobby.showEmote(peerId, value); },
       });
       if (disposed || generation !== bootGeneration) { await next.close(); return; }
       network = next;
       lastSentKey = ""; lastSentAt = -Infinity;
     } catch (error) {
       if (disposed || generation !== bootGeneration) return;
-      ui.status("error"); ui.hint("無法加入廣場，請按「重新連線」再試一次。");
+      ui.status("error"); chatUI.system("無法加入廣場，請按「重新連線」再試一次。");
       console.warn("[south-gate] Could not connect", error.name);
     }
   }
@@ -219,30 +177,12 @@ export function mountSouthGateTown({ lobby, area, camera, tileSize, name, look, 
   lobby.openMenu = () => {};
   lobby.onlineEl.onclick = null;
   lobby.onlineEl.classList.remove("pick");
-  lobby.chat = { focus() { if (!ui.input.disabled) ui.input.focus(); }, destroy() {} };
-  ui.form.addEventListener("submit", async event => {
-    event.preventDefault();
-    if (!network?.online || disposed || ui.composing) return;
-    const draft = ui.input.value;
-    if (lobby.command(draft)) { ui.clearDraft(draft); lastSentKey = ""; return; }
-    if (!cleanText(draft)) return;
-    ui.busy(true);
-    try {
-      const result = await network.sendChat(draft);
-      if (disposed) return;
-      if (result.ok) {
-        ui.clearDraft(draft); ui.message({ id, name, text: result.text, self: true }); lobby.bubble(id, result.text);
-        ui.hint("點地或 WASD 移動，Enter 聊天");
-      } else ui.hint(result.reason === "wait" ? "請稍候片刻再傳送。" : "訊息尚未送出，請重新連線後再試。");
-    } catch { if (!disposed) ui.hint("訊息尚未送出，請稍後重試。"); }
-    finally { if (!disposed) ui.busy(false); }
-  });
   const stop = () => { lobby.keys.clear(); lobby.movePath = null; velocity = { x: 0, y: 0 }; lastSentKey = ""; };
   const visibility = () => { if (document.hidden) { stop(); lobby.sendPosition(0.016); } else network?.resync(); };
   const escape = event => {
-    if (event.key !== "Escape" || document.querySelector(".overlay:not(.hidden)")) return;
+    if (event.key !== "Escape" || event.target?.closest?.("#lobby-chat") || document.querySelector(".overlay:not(.hidden)")) return;
     event.preventDefault(); event.stopImmediatePropagation();
-    ui.input.blur(); stop();
+    chatUI.input.blur(); stop();
   };
   const pageHide = () => { bootGeneration++; void network?.close(); network = null; };
   const pageShow = event => { if (event.persisted && !disposed) void boot(); };
@@ -269,7 +209,7 @@ export function mountSouthGateTown({ lobby, area, camera, tileSize, name, look, 
       window.removeEventListener("keydown", escape, true); window.removeEventListener("pagehide", pageHide); window.removeEventListener("pageshow", pageShow);
       window.removeEventListener("offline", offline); window.removeEventListener("online", online);
       void network?.close(); network = null;
-      remote.clear(); ui.destroy(); document.body.classList.remove("in-south-gate-town");
+      remote.clear(); chatUI.destroy(); lobby.chat = null; ui.destroy(); document.body.classList.remove("in-south-gate-town");
     }
     originalDestroy();
   };
