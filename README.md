@@ -92,7 +92,7 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 - **首次部署沒有啟動**：確認 Auto Sync 已啟用，並從預設分支 `main` 執行。從其他分支執行屬於驗證模式，只建立 `codex/published-validation` 並跑檢查，不部署正式網站。
 - **分支不允許部署**：在 **Settings → Environments → github-pages** 允許 `published`；workflow 的內建權杖無權替你更改這項管理設定。
 - **部署顯示 Skipped**：若日誌寫出遊戲內容未變，網站已是相同內容，不需要重發。手動執行 Pages workflow 時，正式網站請選 `published`，選 `main` 只會檢查。
-- **部署失敗後要重試**：到 **Actions → Deploy RO Survivors to GitHub Pages → Run workflow**，選 `published`；不必重新建立分支。
+- **部署失敗後要重試**：修正設定後，再按一次 **Auto Sync → Run workflow**，保留 `main`。手動執行會補跑 Pages 檢查，不必自己選正式版分支；相同遊戲仍不會重發。
 - **網站暫時顯示 404**：部署成功後等幾分鐘，再從 **Settings → Pages → Visit site** 開啟。
 - **停止自動同步**：到 **Actions → Auto Sync → ⋯ → Disable workflow**。已啟動的流程需另行取消。
 
