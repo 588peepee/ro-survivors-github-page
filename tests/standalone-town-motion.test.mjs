@@ -1,11 +1,54 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRemoteMotion } from "../ro-survivors-frontend-2026-12-02/standalone-town-motion.js";
+import { createRemoteMotion, createMotionGate } from "../ro-survivors-frontend-2026-12-02/standalone-town-motion.js";
 import { createTownArea } from "../ro-survivors-frontend-2026-12-02/standalone-town-protocol.js";
 
 const area = createTownArea({ w: 100, h: 60, mask: new Uint8Array(6000).fill(1) }, 10,
   { x0: 1, y0: 1, x1: 99, y1: 59 }, { x: 20, y: 20 });
 const pose = (type, x, y, seq, at, more = {}) => ({ type, x, y, seq, at, f: 192, ...more });
+
+test("slow initial Presence does not hold a newer movement packet in a playback queue", () => {
+  const actor = createRemoteMotion(pose("stop", 200, 200, 0, 0), area, 650);
+  actor.receive(pose("velocity", 200, 200, 1, 1000, { vx: 90, vy: 0 }), 1250);
+  const frame = actor.step(1250 + 1000 / 60, 1 / 60);
+  assert.ok(frame.x > 200, "a received start must move on the next frame, even after a 650 ms initial snapshot");
+});
+
+test("a received stop settles promptly without an exponential catch-up tail", () => {
+  const actor = createRemoteMotion(pose("velocity", 200, 200, 0, 0, { vx: 90, vy: 0 }), area, 0);
+  for (let frame = 0; frame <= 30; frame++) actor.step(frame * 1000 / 60, 1 / 60);
+  // The sender stopped 250 ms ago; the observer extrapolated past that endpoint.
+  actor.receive(pose("stop", 222.5, 200, 1, 250), 500);
+  let value;
+  for (let frame = 31; frame <= 41; frame++) value = actor.step(frame * 1000 / 60, 1 / 60);
+  assert.equal(value.x, 222.5, "a 250 ms overshoot is corrected within 184 ms at the existing 1.5x speed cap");
+  assert.equal(actor.step(700, 1 / 60).dx, 0, "a settled stop must actually stop");
+});
+
+test("starts, stops and direction changes bypass the old 160 ms send throttle", () => {
+  const gate = createMotionGate(90), stop = pose("stop", 200, 200, 0, 0);
+  assert.equal(gate.shouldSend(stop, 0), true);
+  const east = {...stop, type:"velocity", vx:90, vy:0};
+  assert.equal(gate.shouldSend(east, 10), true);
+  assert.equal(gate.shouldSend({...east, vx:0, vy:90}, 30), true);
+  assert.equal(gate.shouldSend(stop, 40), true);
+  assert.equal(gate.shouldSend({...east, vx:-90}, 50), true);
+  assert.equal(gate.shouldSend({...stop,type:"path",points:[{x:300,y:200}]}, 60), true);
+});
+
+test("steady walking refreshes within 500 ms while joystick noise and standing stay bounded", () => {
+  const gate = createMotionGate(90), east = pose("velocity", 200, 200, 0, 0, {vx:90,vy:0});
+  assert.equal(gate.shouldSend(east, 0), true);
+  assert.equal(gate.shouldSend({...east,vy:4}, 20), false);
+  assert.equal(gate.shouldSend({...east,vy:4}, 80), true);
+  assert.equal(gate.shouldSend({...east,vy:4}, 579), false);
+  assert.equal(gate.shouldSend({...east,vy:4}, 580), true);
+  const stop = pose("stop", 200, 200, 1, 1000);
+  assert.equal(gate.shouldSend(stop, 600), true);
+  assert.equal(gate.shouldSend(stop, 10000), false);
+  gate.reset();
+  assert.equal(gate.shouldSend(stop, 10001), true, "reconnection must advertise the current pose");
+});
 
 function jitteredWalk(clockOffset) {
   const actor = createRemoteMotion(pose("stop", 200, 200, 0, clockOffset), area, 0);

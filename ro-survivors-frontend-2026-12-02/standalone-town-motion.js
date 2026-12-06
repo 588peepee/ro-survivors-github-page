@@ -1,14 +1,36 @@
 import { sampleMotion } from "./standalone-town-protocol.js";
 
-const PLAYBACK_DELAY = 100;
-const CORRECTION_TIME = 0.12;
+// Send intent changes immediately. Only joystick noise is coalesced; periodic
+// poses repair drift without waiting four seconds for another direction change.
+export function createMotionGate(speed) {
+  let previous = null, lastKey = "", lastSentAt = -Infinity;
+  return {
+    reset() { previous = null; lastKey = ""; lastSentAt = -Infinity; },
+    shouldSend(motion, now = performance.now()) {
+      const target = motion.type === "path" ? motion.points.at(-1) : null;
+      const key = target ? `path:${target.x},${target.y}`
+        : motion.type === "velocity" ? `velocity:${Math.round(motion.vx / speed * 16)},${Math.round(motion.vy / speed * 16)}`
+          : `stop:${Math.round(motion.x)},${Math.round(motion.y)},${motion.f}`;
+      const interval = motion.type === "velocity" ? 500 : motion.type === "path" ? 1000 : Infinity;
+      if (key === lastKey && now - lastSentAt < interval) return false;
+      if (previous?.type === "velocity" && motion.type === "velocity" && key !== lastKey) {
+        const before = Math.hypot(previous.vx, previous.vy), after = Math.hypot(motion.vx, motion.vy);
+        const turn = before * after > 0 ? (previous.vx * motion.vx + previous.vy * motion.vy) / (before * after) : -1;
+        if (turn >= 0.98 && Math.abs(before - after) <= speed * 0.2 && now - lastSentAt < 80) return false;
+      }
+      previous = { ...motion }; lastKey = key; lastSentAt = now;
+      return true;
+    },
+  };
+}
 
-// Sender clocks have arbitrary offsets. Map their relative timestamps onto a
-// local monotonic timeline, then blend corrections instead of replacing x/y.
+// Sender clocks have arbitrary offsets. Use relative timestamps and the earliest
+// observed arrival, so a slow initial Presence message cannot postpone newer
+// poses. Render the newest received intent without an added playback buffer.
 export function createRemoteMotion(initial, area, receivedAt = performance.now()) {
   let originAt = initial.at, originNow = receivedAt;
-  let packets = [{ motion: initial, start: receivedAt }];
-  let newestSeq = initial.seq, lastRender = receivedAt - PLAYBACK_DELAY;
+  let active = { motion: initial, start: receivedAt };
+  let newestSeq = initial.seq;
   let x = initial.x, y = initial.y;
   return {
     receive(motion, now = performance.now()) {
@@ -18,31 +40,25 @@ export function createRemoteMotion(initial, area, receivedAt = performance.now()
       // An actual clock adjustment or a long interruption starts a new time
       // mapping, while retaining the rendered position for smooth recovery.
       if (Math.abs(start - now) > 2000) {
-        originAt = motion.at; originNow = now; start = now; packets = [];
+        originAt = motion.at; originNow = now; start = now;
+      } else if (start > now) {
+        // Arrival is an upper bound on this pose's start, not a future play date.
+        originNow -= start - now;
+        start = now;
       }
-      start = Math.max(start, packets.at(-1)?.start ?? start);
-      packets.push({ motion, start });
-      if (packets.length > 32) packets.shift();
+      active = { motion, start };
       return true;
     },
     step(now = performance.now(), elapsed = 1 / 60) {
       const dt = Math.max(0, Math.min(0.05, elapsed));
-      const time = now - PLAYBACK_DELAY;
-      while (packets.length > 1 && packets[1].start <= time) packets.shift();
-      const active = packets[0];
-      const target = sampleMotion(active.motion, (time - active.start) / 1000, area);
-      const before = sampleMotion(active.motion, (Math.max(lastRender, time - dt * 1000) - active.start) / 1000, area);
-      let dx = target.x - before.x, dy = target.y - before.y;
-      const ex = target.x - (x + dx), ey = target.y - (y + dy), error = Math.hypot(ex, ey);
-      const correction = Math.min(error * (1 - Math.exp(-dt / CORRECTION_TIME)), area.speed * dt * 0.5);
-      if (error > 0) { dx += ex / error * correction; dy += ey / error * correction; }
+      const target = sampleMotion(active.motion, (now - active.start) / 1000, area);
+      let dx = target.x - x, dy = target.y - y;
       const distance = Math.hypot(dx, dy), limit = area.speed * dt * 1.5;
       if (distance > limit) { dx *= limit / distance; dy *= limit / distance; }
       const oldX = x, oldY = y;
       // Resolve short steps so a correction cannot tunnel across collision cells.
       const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / (area.cellSize * 0.25)));
       for (let index = 0; index < steps; index++) ({ x, y } = area.resolve(x, y, x + dx / steps, y + dy / steps));
-      lastRender = time;
       return { x, y, dx: x - oldX, dy: y - oldY, facing: active.motion.f };
     },
   };
