@@ -30,7 +30,7 @@ window.__townHarness={lobby:()=>ce,cellSize:ta,app:Es,active:()=>({id:pc,name:st
 const chrome = process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 let browser;
 const report = { errors: [] };
-async function participant(name, mobile = false, gender = "m", skew = 0, jitter = false) {
+async function participant(name, mobile = false, gender = "m", skew = 0, jitter = false, fromSplash = false) {
   const context = await browser.newContext({ viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 900 }, isMobile: mobile, hasTouch: mobile, serviceWorkers: "block" });
   if (skew) await context.addInitScript(offset => { const clock = Date.now.bind(Date); Date.now = () => clock() + offset; }, skew);
   const page = await context.newPage();
@@ -57,10 +57,36 @@ async function participant(name, mobile = false, gender = "m", skew = 0, jitter 
   await page.route("**/standalone-town-config.json", route => route.fulfill({ json: config }));
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => window.__townHarness && !document.querySelector("#sp-play").disabled, null, { timeout: 120000 });
-  await page.locator("#sp-play").click();
-  await page.locator("#charselect:not(.hidden)").waitFor({ timeout: 15000 });
-  await page.evaluate(({ name, gender }) => window.__townHarness.make(name, gender), { name, gender });
-  await page.locator("#btn-town").click();
+  if (fromSplash) {
+    assert.equal(await page.locator("#sp-town").isEnabled(), true);
+    for (const [label,width,height] of mobile ? [["mobile",390,844]] : [["desktop",1280,900],["compact",800,540]]) {
+      await page.setViewportSize({width,height});
+      const left=await page.locator("#sp-play").boundingBox(),right=await page.locator("#sp-town").boundingBox();
+      assert.ok(left.x+left.width<=right.x+1 && Math.abs(left.y-right.y)<1,"title shortcut is on the right of Start");
+      assert.ok(left.x>=0 && right.x+right.width<=width,"both title actions fit the viewport");
+      await page.screenshot({path:fileURLToPath(new URL(`splash-entry-${label}.png`,results)),animations:"disabled"});
+    }
+    if (!mobile) await page.setViewportSize({width:1280,height:900});
+    if (mobile) await page.locator("#sp-town").click(); else await page.locator("#sp-town").press("Enter");
+    await page.locator("#charselect:not(.hidden)").waitFor({timeout:15000});
+    assert.equal(await page.locator("#btn-play").isEnabled(),false,"a new player must choose or create a character");
+    if (mobile) await page.evaluate(({name,gender})=>window.__townHarness.make(name,gender),{name,gender});
+    else {
+      await page.locator("#btn-create").click();
+      await page.locator("#cc-name").fill(name);
+      await page.locator(`#charcreate [data-gender="${gender}"]`).click();
+      await page.locator("#cc-ok").click();
+      await page.locator("#charselect:not(.hidden)").waitFor();
+    }
+    assert.equal(await page.locator("#btn-play").textContent(),"進入南門聊天室");
+    assert.equal(await page.locator("#btn-town").isVisible(),false,"avoid duplicate town actions in town destination mode");
+    await page.locator("#btn-play").click();
+  } else {
+    await page.locator("#sp-play").click();
+    await page.locator("#charselect:not(.hidden)").waitFor({ timeout: 15000 });
+    await page.evaluate(({ name, gender }) => window.__townHarness.make(name, gender), { name, gender });
+    await page.locator("#btn-town").click();
+  }
   await page.locator('#south-gate-town[data-connection="online"]').waitFor({ timeout: 120000 });
   await page.locator("#loading").waitFor({ state: "hidden", timeout: 120000 });
   if (mobile) await page.locator("#chat-toggle").click();
@@ -68,7 +94,7 @@ async function participant(name, mobile = false, gender = "m", skew = 0, jitter 
 }
 try {
   browser = await chromium.launch({ ...(existsSync(chrome) ? { executablePath: chrome } : {}), headless: true, args: ["--enable-unsafe-swiftshader"] });
-  const alice = await participant("南門測試甲", false, "f", -60000);
+  const alice = await participant("南門測試甲", false, "f", -60000, false, true);
   const bob = await participant("南門測試乙", false, "m", 0, true);
   for (const person of [alice, bob]) await person.page.locator('#south-gate-town[data-players="2"]').waitFor({ timeout: 30000 });
   await bob.page.waitForFunction(() => [...window.__townHarness.lobby().others.values()].some(other => !!other.player), null, { timeout: 30000 });
@@ -272,7 +298,7 @@ try {
   report.offlineReplyPreservesDraft = true;
   await eve.context.close();
   await alice.page.locator('#south-gate-town[data-players="1"]').waitFor({ timeout: 30000 });
-  const mobile = await participant("後到的冒險者", true);
+  const mobile = await participant("後到的冒險者", true, "m", 0, false, true);
   await mobile.page.locator('#south-gate-town[data-players="2"]').waitFor({ timeout: 30000 });
   await mobile.page.waitForFunction(pose => {
     const other = window.__townHarness.lobby().others.get(pose.id); return other?.player && Math.hypot(other.x - pose.x, other.y - pose.y) < 3;
@@ -326,6 +352,11 @@ try {
   await mobile.page.locator("#charselect:not(.hidden)").waitFor();
   await alice.page.locator('#south-gate-town[data-players="1"]').waitFor({ timeout: 15000 });
   report.leave = true;
+  assert.equal(await mobile.page.locator("#btn-play").textContent(),"進入南門聊天室");
+  await mobile.page.locator("#pb-exit").click();
+  await mobile.page.locator("#sp-play").click();
+  await mobile.page.locator("#charselect:not(.hidden)").waitFor();
+  assert.equal(await mobile.page.locator("#btn-town").isVisible(),true);
   await mobile.page.locator("#btn-play").click();
   await mobile.page.waitForFunction(()=>window.__townHarness.lobby()?.map.name==='prontera_plaza');
   await mobile.page.locator("#loading").waitFor({state:"hidden",timeout:120000});
@@ -340,6 +371,14 @@ try {
   report.mobilePlazaShortcut=true;
   await alice.page.locator("#town-exit").click();
   await alice.page.locator("#charselect:not(.hidden)").waitFor();
+  assert.equal(await alice.page.locator("#btn-play").textContent(),"進入南門聊天室");
+  await alice.page.locator("#pb-exit").click();
+  await alice.page.locator("#sp-play").click();
+  await alice.page.locator("#charselect:not(.hidden)").waitFor();
+  assert.equal(await alice.page.locator("#btn-town").isVisible(),true);
+  assert.notEqual(await alice.page.locator("#btn-play").textContent(),"進入南門聊天室");
+  report.splashTownShortcut=true;
+  report.normalStartRestored=true;
   await alice.page.locator("#btn-play").click();
   await alice.page.waitForFunction(() => {
     const lobby = window.__townHarness.lobby();
