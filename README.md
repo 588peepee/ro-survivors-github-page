@@ -99,12 +99,19 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 
 **工作流程啟用後就會自動同步**，不需設定變數、Secret 或個人 Token。
 
+**新 fork 第一次需要啟用 Auto Sync 的原因**：GitHub 為了避免每份 fork 都自動執行原專案的排程、產生不必要的運算，會預設停用新 fork 的排程工作流程。因此，fork 時雖然會複製 Auto Sync 的檔案，仍需先在自己的 fork 啟用，排程才會開始執行。這是 GitHub 的平台規則，專案沒有另外加設定開關。[GitHub 官方規則](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
+
 啟用後，每 6 小時檢查一次上游 `Unknown-ai-game/ro-survivors-github-page` 的最新 `main`，有新提交才同步並執行自己的 Pages 部署；沒有更新就跳過。排程可能延遲。**自動同步不等待上游測試或發布結果**，自己的 Pages 仍會先通過既有輕量檢查才部署。
 
+**首次啟用步驟**：
+
 1. 先完成前面的 GitHub Pages 設定與第一次部署。舊 fork 請先手動 **Sync fork → Update branch**，取得 Auto Sync 工作流程。
-2. 在**自己的 fork** 開啟 **Actions**，若尚未啟用 Actions，先依頁面提示啟用。在左側選 **Auto Sync**，如果顯示停用提示，按 **Enable workflow**。
-3. 想立即同步時，可按 **Run workflow**，選預設分支（通常是 `main`）再執行；之後會每 6 小時自動檢查，不需再手動操作。
-4. 若有同步更新，到 **Deploy RO Survivors to GitHub Pages** 確認 **deploy** 出現綠色勾勾。
+2. 在**自己的 fork** 點上方的 **Actions**。若整個 Actions 頁面提示工作流程尚未啟用，先按畫面上的啟用按鈕。
+3. 在左側工作流程列表點 **Auto Sync**。若右側顯示停用提示，按 **Enable workflow**；如果沒有停用提示，這一步可略過。
+4. 想立即檢查更新時，按 **Run workflow**，在 **Branch** 選預設分支（通常是 `main`），再按彈出選單中的 **Run workflow**。也可以等待下一次排程，不一定要手動執行。
+5. 若有同步更新，到 **Actions → Deploy RO Survivors to GitHub Pages** 確認 **deploy** 出現綠色勾勾。若 Auto Sync 顯示「已是最新版本，不需同步或重新部署」，本次沒有另外部署是正常的。
+
+完成啟用後，Auto Sync 就會每 6 小時自動檢查，無需每次再按 **Enable workflow** 或 **Run workflow**。
 
 ![GitHub Actions 左側選擇停用中的工作流程；此處請選 Auto Sync](docs/images/github-enable-workflow.png)
 
