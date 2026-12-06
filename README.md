@@ -4,6 +4,8 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 
 **[開始遊戲（原專案網頁版）](https://ro.philforge.com/) （展示用，請玩自己的 github page，避免爆流量）**
 
+**[加入 Discord 討論區](https://discord.com/invite/gnExqbfnj)**
+
 ## 遊玩方式
 
 1. 開啟網頁後等素材載入，按「開始遊戲」，選擇職業並建立角色。
