@@ -99,7 +99,7 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 
 適合想持續遊玩上游版本的 fork。**預設關閉**，需由每個 fork 的擁有者自行啟用；只開啟 Actions 或同步程式碼，不會自動開啟這項功能。不必安裝第三方 App 或設定個人 Token。
 
-啟用後，每 6 小時檢查一次上游 `Unknown-ai-game/ro-survivors-github-page`，只同步**已通過完整測試且成功部署**的提交，再執行自己的 Pages 部署。排程可能延遲；上游尚在測試的新提交，以及尚未觸發部署的文件更新，會等之後的已驗證版本再同步。
+啟用後，每 6 小時檢查一次上游 `Unknown-ai-game/ro-survivors-github-page` 的最新 `main`，有新提交才同步並執行自己的 Pages 部署；沒有更新就跳過。排程可能延遲。**自動同步不等待上游測試或發布結果**，自己的 Pages 仍會先通過既有輕量檢查才部署。
 
 1. 先完成前面的 GitHub Pages 設定與第一次部署。舊 fork 請先手動 **Sync fork → Update branch**，取得 Auto Sync 工作流程。
 2. 在**自己的 fork** 開啟 **Settings → Secrets and variables → Actions**，切換到 **Variables** 分頁，按 **New repository variable**。
@@ -109,7 +109,7 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 
 4. 回到 **Actions**，在左側選 **Auto Sync**。如果顯示停用提示，先按 **Enable workflow**；若 Actions 尚未啟用，也先依頁面提示啟用。
 5. 按 **Run workflow**，選擇預設分支（通常是 `main`）再執行一次，確認設定成功。之後會依排程檢查。
-6. 查看 Auto Sync 執行紀錄的摘要；若已送出部署，再到 **Deploy RO Survivors to GitHub Pages** 確認 **deploy** 出現綠色勾勾。已經發布相同版本時會跳過，已有部署執行中時會等待；部署失敗則會在下次檢查時重試。
+6. 查看 Auto Sync 執行紀錄。若有同步更新，再到 **Deploy RO Survivors to GitHub Pages** 確認 **deploy** 出現綠色勾勾。
 
 ![GitHub Actions 左側選擇停用中的工作流程；此處請選 Auto Sync](docs/images/github-enable-workflow.png)
 
@@ -121,5 +121,5 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 
 - **fork 有自己的提交或歷史已分岔**：Auto Sync 只做快轉更新，不會自動合併、強制推送或刪除自己的提交。請手動同步並檢查客製修改；有持續自行改版需求時，建議保持 Auto Sync 關閉。
 - **上游更新涉及 workflow 權限，或分支保護阻止更新**：流程會停止並保留原分支；請先手動 Sync fork 或依儲存庫規則處理，不需要為了同步而放寬保護或提供個人 Token。
-- **fork 已有較新的上游提交**：等待上游完成驗證，不會倒退到較舊版本。
+- **同步成功，但部署未啟動或失敗**：到 **Actions → Deploy RO Survivors to GitHub Pages → Run workflow**，選預設分支手動重新部署。Auto Sync 不會追蹤或重試部署；沒有新提交時也不會再次部署。
 - **長期沒有自動執行**：公開儲存庫連續 60 天沒有活動時，GitHub 會停用排程；到 **Actions → Auto Sync → Enable workflow** 重新啟用。[GitHub 排程停用規則](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)

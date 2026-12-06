@@ -5,31 +5,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
-import {ciPolicy,UPSTREAM_REPOSITORY,verifyDeploymentCommit} from "../scripts/ci-policy.mjs";
-
-test("Auto Sync deployment accepts only the exact verified commit",()=>{
-  const expectedSha = "a".repeat(40);
-  assert.doesNotThrow(()=>verifyDeploymentCommit({expectedSha,actualSha:expectedSha,eventName:"workflow_dispatch"}));
-  assert.doesNotThrow(()=>verifyDeploymentCommit({eventName:"push"}));
-  for(const input of [
-    {expectedSha,actualSha:"b".repeat(40),eventName:"workflow_dispatch"},
-    {expectedSha:"main",actualSha:"main",eventName:"workflow_dispatch"},
-    {expectedSha,actualSha:expectedSha,eventName:"push"},
-  ]) assert.throws(()=>verifyDeploymentCommit(input),/different commit/);
-});
-
-test("the CI runner rejects a raced deployment before writing permission to publish",()=>{
-  const directory=mkdtempSync(join(tmpdir(),"ro-ci-commit-"));
-  try{
-    const output=join(directory,"outputs");
-    const result=spawnSync(process.execPath,[fileURLToPath(new URL("../scripts/ci-policy.mjs",import.meta.url))],{
-      encoding:"utf8",env:{...process.env,GITHUB_OUTPUT:output,RO_DEPLOY_EXPECTED_SHA:"a".repeat(40),GITHUB_SHA:"b".repeat(40),RO_CI_EVENT_NAME:"workflow_dispatch"},
-    });
-    assert.notEqual(result.status,0);
-    assert.match(result.stderr,/different commit/);
-    assert.throws(()=>readFileSync(output));
-  }finally{rmSync(directory,{recursive:true,force:true});}
-});
+import {ciPolicy,UPSTREAM_REPOSITORY} from "../scripts/ci-policy.mjs";
 
 test("upstream PRs receive full tests without a deployment, including PR merge refs",()=>{
   assert.deepEqual(ciPolicy({repository:UPSTREAM_REPOSITORY,eventName:"pull_request",ref:"refs/pull/12/merge"}),{fullTests:true,deploy:false});
