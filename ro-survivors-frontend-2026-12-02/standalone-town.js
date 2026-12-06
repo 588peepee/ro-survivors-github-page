@@ -1,11 +1,12 @@
 import {
   TOWN_MAP, TOWN_VERSION, MAX_PATH_POINTS,
-  createTownArea, sampleMotion, validateMotion,
+  createTownArea, validateMotion,
 } from "./standalone-town-protocol.js";
 import { createTownNetwork } from "./standalone-town-network.js";
 import { installTownCameraGuard } from "./standalone-town-camera.js";
 import { createNativeTownChat } from "./standalone-town-chat.js";
 import { createWhisperIdentity } from "./standalone-town-whisper.js";
+import { createRemoteMotion } from "./standalone-town-motion.js";
 
 export function prepareSouthGateMap(source, cellSize, tileSize) {
   const area = createTownArea(source.walk, cellSize);
@@ -97,8 +98,7 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
   function setMotion(peerId, motion) {
     const peer = remote.get(peerId);
     if (!peer) return;
-    peer.motion = motion;
-    peer.started = performance.now() - Math.max(0, Math.min(motion.type === "velocity" ? 6000 : 60000, Date.now() - motion.at));
+    peer.receive(motion);
   }
   function addPeer(peer) {
     lobby.others.get(peer.id)?.destroy();
@@ -117,15 +117,13 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
     avatar.label.dataset.peerId = peer.id;
     avatar.label.addEventListener("click", choose);
     avatar.label.addEventListener("keydown", choose);
-    remote.set(peer.id, { motion: peer.motion, started: performance.now() });
-    setMotion(peer.id, peer.motion);
+    remote.set(peer.id, createRemoteMotion(peer.motion, area));
     avatar.update = dt => {
       const state = remote.get(peer.id);
       if (!state) return;
-      const position = sampleMotion(state.motion, (performance.now() - state.started) / 1000, area);
-      const dx = position.x - avatar.x, dy = position.y - avatar.y;
+      const position = state.step(performance.now(), dt);
       avatar.x = position.x; avatar.y = position.y;
-      if (avatar.player) applyPeerPose(avatar.player, position, state.motion.f, dx, dy, dt);
+      if (avatar.player) applyPeerPose(avatar.player, position, position.facing, position.dx, position.dy, dt);
     };
   }
   function leave(peerId) {

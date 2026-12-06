@@ -5552,9 +5552,11 @@ async function enterStandaloneSouthGate(characterId, onBack) {
       encodeFacing: player => Ev(player.facingX, player.facingY, player.sitting),
       applyPeerPose: (player, position, facing, dx, dy, elapsed) => {
         player.x = position.x; player.y = position.y;
-        [player.facingX, player.facingY] = i$(facing);
-        player.sitting = (facing & i5) !== 0;
         const moving = Math.hypot(dx, dy) > 20 * elapsed;
+        if (!moving) {
+          [player.facingX, player.facingY] = i$(facing);
+          player.sitting = (facing & i5) !== 0;
+        }
         player.update(elapsed, moving ? dx : 0, moving ? dy : 0);
       },
       onExit: leave,

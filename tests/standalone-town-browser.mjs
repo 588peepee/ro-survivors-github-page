@@ -30,9 +30,15 @@ window.__townHarness={lobby:()=>ce,cellSize:ta,app:Es,
 const chrome = process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 let browser;
 const report = { errors: [] };
-async function participant(name, mobile = false, gender = "m") {
+async function participant(name, mobile = false, gender = "m", skew = 0, jitter = false) {
   const context = await browser.newContext({ viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 900 }, isMobile: mobile, hasTouch: mobile, serviceWorkers: "block" });
+  if (skew) await context.addInitScript(offset => { const clock = Date.now.bind(Date); Date.now = () => clock() + offset; }, skew);
   const page = await context.newPage();
+  if (jitter) {
+    const network = await readFile(new URL("../ro-survivors-frontend-2026-12-02/standalone-town-network.js", import.meta.url), "utf8");
+    const delayed = 'let __motionDelay = 0;\n' + network.replace('onMotion(peerId, motion);', 'setTimeout(() => onMotion(peerId, motion), [80, 180, 20, 120][__motionDelay++ % 4]);');
+    await page.route("**/standalone-town-network.js", route => route.fulfill({contentType:"text/javascript", body:delayed}));
+  }
   page.on("websocket", socket => {
     for (const event of ["framesent", "framereceived"]) socket.on(event, frame => {
       try {
@@ -62,8 +68,8 @@ async function participant(name, mobile = false, gender = "m") {
 }
 try {
   browser = await chromium.launch({ ...(existsSync(chrome) ? { executablePath: chrome } : {}), headless: true, args: ["--enable-unsafe-swiftshader"] });
-  const alice = await participant("南門測試甲", false, "f");
-  const bob = await participant("南門測試乙");
+  const alice = await participant("南門測試甲", false, "f", -60000);
+  const bob = await participant("南門測試乙", false, "m", 0, true);
   for (const person of [alice, bob]) await person.page.locator('#south-gate-town[data-players="2"]').waitFor({ timeout: 30000 });
   await bob.page.waitForFunction(() => [...window.__townHarness.lobby().others.values()].some(other => !!other.player), null, { timeout: 30000 });
   report.twoParticipants = true;
@@ -87,6 +93,16 @@ try {
     if (!candidates.length) throw new Error("No visible walkable test destination");
     return candidates.sort((a,b)=>b.separation-a.separation)[0];
   });
+  const movingId = await alice.page.evaluate(() => window.__townHarness.lobby().myId);
+  await bob.page.evaluate(id => {
+    window.__movementFrames = []; window.__recordMovement = true;
+    const record = time => {
+      const peer = window.__townHarness.lobby().others.get(id);
+      if (peer?.player) window.__movementFrames.push({time,x:peer.x,y:peer.y,walking:peer.player.moving});
+      if (window.__recordMovement) requestAnimationFrame(record);
+    };
+    requestAnimationFrame(record);
+  }, movingId);
   await alice.page.mouse.click(target.screen.x, target.screen.y);
   await alice.page.waitForFunction(target => {
     const lobby = window.__townHarness.lobby(), p = lobby.player;
@@ -97,6 +113,11 @@ try {
     const other = window.__townHarness.lobby().others.get(pose.id); return other?.player && Math.hypot(other.x - pose.x, other.y - pose.y) < 3;
   }, pose, { timeout: 15000 });
   report.movement = pose;
+  const frames = await bob.page.evaluate(() => { window.__recordMovement = false; return window.__movementFrames; });
+  assert.ok(frames.length >= 5, "sample actual rendered remote movement across multiple frames");
+  const maxFrameDistance = Math.max(0,...frames.slice(1).map((value,index)=>Math.hypot(value.x-frames[index].x,value.y-frames[index].y)));
+  assert.ok(maxFrameDistance < 32, `remote avatar jumped ${maxFrameDistance} world units in one frame`);
+  report.movementSmoothness = {frames:frames.length,maxFrameDistance,senderClockSkewMs:-60000,packetDelaysMs:[80,180,20,120]};
   await alice.page.locator("#chat-input").fill("注音輸入尚未選字");
   await alice.page.locator("#chat-input").dispatchEvent("compositionstart");
   await alice.page.locator("#chat-form").dispatchEvent("submit");
