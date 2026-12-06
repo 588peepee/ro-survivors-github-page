@@ -32,7 +32,7 @@ window.__roTest={
  achievements:aC,saveAchievements:ad,closeStylist:t3,
  talentTreeHtml:FA,talentTooltip:zf,
  showArmorer:VU,openCollection,collectionAdapters,createStandaloneCollectionStore,
- saveLocalJewelSocket,app:Es,scene:()=>re,getWorld:()=>W,close:cl,start:Zi,An,
+ saveLocalJewelSocket,app:Es,scene:()=>re,getWorld:()=>W,close:cl,start:Zi,An,normalizeDifficulty:Sn,
  settle:Pc,hideGameover:()=>ve('gameover'),
  hideSplash:()=>Gt.hide(),showOptions:Df,
  make(job,id='browser-test',gender='m'){
@@ -102,6 +102,40 @@ try {
   });
   assert.equal(report.migration.length, 14);
   report.talentGates = await verifyTalentGates(page, context, url);
+
+  report.combatRules = await page.evaluate(async () => {
+    const t = window.__roTest, c = t.make('swordsman');
+    const difficulty = {...t.An, bank:1, pace:3};
+    if (t.normalizeDifficulty(difficulty,true).pace !== 3
+        || t.normalizeDifficulty({...difficulty,pace:4},true).pace !== 1
+        || t.normalizeDifficulty({...difficulty,pace:5},true).pace !== 1) {
+      throw Error('Normal stage speed must support 1–3x and reject the test-only 4/5x settings');
+    }
+    try {
+      t.close();await t.start(c,undefined,difficulty,'prontera');
+      let w=t.getWorld();await w.world3d.whenReady();
+      if (w.god || w.player.dead || w.difficulty.pace !== 3) throw Error('Fresh combat fixture is invalid');
+      const before=w.hp;
+      w.hurtPlayer(10,undefined,true);
+      if (w.hp !== before-10) throw Error('A normal standalone run must lose HP when hit');
+      const hp=w.hp, saved=w.snapshot();
+      const boss=w.spawnBoss('dark_snake_lord',w.player.x+80,w.player.y+80);
+      if (!boss) throw Error('Combat target did not spawn');
+      const targetHp=boss.hp;let baseHit;
+      w.damageEnemy(boss,10,{final:true,part:'combat regression',bossTaken:true,
+        afterHit(_world,_enemy,damage){baseHit=damage;}});
+      if (!(baseHit>0) || targetHp-boss.hp !== baseHit) throw Error('Direct damage has an extra test multiplier');
+      const afterHit=boss.hp;
+      w.procDamage(boss,10,'combat regression','proc',0xffffff);
+      if (afterHit-boss.hp !== 10) throw Error('Proc damage has an extra test multiplier');
+      t.close();await t.start(c,saved,difficulty,'prontera');
+      w=t.getWorld();await w.world3d.whenReady();
+      if (w.hp !== hp) throw Error('Resuming a normal run must preserve its saved HP');
+      return {hpLost:before-hp,directDamage:baseHit,procDamage:10,resumedHp:w.hp,maxSpeed:3};
+    } finally {t.close();}
+  });
+
+  console.log('Combat rules:',JSON.stringify(report.combatRules));
 
   report.jeweler = await page.evaluate(async () => {
     const t = window.__roTest, c = t.make('swordsman');
