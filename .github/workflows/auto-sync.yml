@@ -1,0 +1,40 @@
+name: Auto Sync
+
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: auto-sync-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: >-
+      vars.AUTO_SYNC_ENABLED == 'true' &&
+      github.event.repository.fork == true &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+      deployments: read
+    steps:
+      - name: Check out the current fork automation
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Sync a verified upstream version and retry publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RO_AUTO_SYNC_ENABLED: ${{ vars.AUTO_SYNC_ENABLED }}
+        run: node scripts/auto-sync.mjs

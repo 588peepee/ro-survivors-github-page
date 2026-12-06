@@ -79,3 +79,47 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 - **部署成功但網站暫時顯示 404**。等幾分鐘後，從 **Settings → Pages → Visit site** 再開一次。
 
 [Fork 說明](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/fork-a-repo)
+
+## 同步上游更新
+
+同步會把上游專案的新程式碼更新到你的 fork；部署則把你 fork 裡的遊戲發布到 GitHub Pages。上游發布新版後，可以手動同步，或另外設定 Auto Sync。
+
+### 手動同步（Sync fork）
+
+1. 開啟**自己的 fork**，回到 **Code** 分頁，確認選的是預設分支，通常是 `main`。
+2. 在檔案列表上方按 **Sync fork**，查看上游有哪些新提交。
+3. 按 **Update branch**，把上游更新合併到自己的分支。若顯示 **This branch is not behind the upstream**，表示目前已是最新版本。
+4. 若更新包含遊戲程式或部署相關檔案，到 **Actions → Deploy RO Survivors to GitHub Pages** 查看進度，等 **deploy** 出現綠色勾勾後再開啟遊戲。只同步 README 等文件時，不會重新部署。
+
+![GitHub fork 首頁檔案列表上方的 Sync fork 選單](docs/images/github-sync-fork.png)
+
+截圖來源：[GitHub 官方同步說明](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/syncing-a-fork)。如果同步時出現衝突，需先解決衝突；**Discard commits** 會捨棄自己的提交，請勿把它當成一般同步按鈕。
+
+### 自動同步（Auto Sync，選用）
+
+適合想持續遊玩上游版本的 fork。**預設關閉**，需由每個 fork 的擁有者自行啟用；只開啟 Actions 或同步程式碼，不會自動開啟這項功能。不必安裝第三方 App 或設定個人 Token。
+
+啟用後，每 6 小時檢查一次上游 `Unknown-ai-game/ro-survivors-github-page`，只同步**已通過完整測試且成功部署**的提交，再執行自己的 Pages 部署。排程可能延遲；上游尚在測試的新提交，以及尚未觸發部署的文件更新，會等之後的已驗證版本再同步。
+
+1. 先完成前面的 GitHub Pages 設定與第一次部署。舊 fork 請先手動 **Sync fork → Update branch**，取得 Auto Sync 工作流程。
+2. 在**自己的 fork** 開啟 **Settings → Secrets and variables → Actions**，切換到 **Variables** 分頁，按 **New repository variable**。
+3. **Name** 填入 `AUTO_SYNC_ENABLED`，**Value** 填入小寫的 `true`，再按 **Add variable**。
+
+![GitHub Actions 設定中的 Variables 分頁](docs/images/github-actions-variables.png)
+
+4. 回到 **Actions**，在左側選 **Auto Sync**。如果顯示停用提示，先按 **Enable workflow**；若 Actions 尚未啟用，也先依頁面提示啟用。
+5. 按 **Run workflow**，選擇預設分支（通常是 `main`）再執行一次，確認設定成功。之後會依排程檢查。
+6. 查看 Auto Sync 執行紀錄的摘要；若已送出部署，再到 **Deploy RO Survivors to GitHub Pages** 確認 **deploy** 出現綠色勾勾。已經發布相同版本時會跳過，已有部署執行中時會等待；部署失敗則會在下次檢查時重試。
+
+![GitHub Actions 左側選擇停用中的工作流程；此處請選 Auto Sync](docs/images/github-enable-workflow.png)
+
+以上兩張設定截圖為 GitHub 官方介面示意，實際工作流程名稱請選 **Auto Sync**。來源：[設定變數](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables)、[啟用工作流程](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)。
+
+**停止自動同步**：把 `AUTO_SYNC_ENABLED` 改成 `false` 或刪除該變數，即可停止後續同步。已經啟動的流程需另外到 Actions 取消。手動 Sync fork 與手動部署仍可使用。
+
+**需要手動處理的情況**：
+
+- **fork 有自己的提交或歷史已分岔**：Auto Sync 只做快轉更新，不會自動合併、強制推送或刪除自己的提交。請手動同步並檢查客製修改；有持續自行改版需求時，建議保持 Auto Sync 關閉。
+- **上游更新涉及 workflow 權限，或分支保護阻止更新**：流程會停止並保留原分支；請先手動 Sync fork 或依儲存庫規則處理，不需要為了同步而放寬保護或提供個人 Token。
+- **fork 已有較新的上游提交**：等待上游完成驗證，不會倒退到較舊版本。
+- **長期沒有自動執行**：公開儲存庫連續 60 天沒有活動時，GitHub 會停用排程；到 **Actions → Auto Sync → Enable workflow** 重新啟用。[GitHub 排程停用規則](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
