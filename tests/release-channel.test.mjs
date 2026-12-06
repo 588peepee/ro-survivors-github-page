@@ -93,16 +93,18 @@ function withFork(run,{published=true,branch="main"}={}){
   }finally{rmSync(directory,{recursive:true,force:true});}
 }
 
-test("Auto Sync ignores unpublished main and copies only the last published release",()=>{
+test("Auto Sync creates and advances published without changing the checked-out main",()=>{
   withFork(({git,upstream,origin,checkout,initial,commit})=>{
     const released=commit("released B");
-    assert.equal(syncPublished({cwd:checkout,upstream}).updated,false);
-    assert.equal(git(checkout,"rev-parse","HEAD"),initial);
+    assert.equal(syncPublished({cwd:checkout,upstream}).updated,true);
+    assert.equal(git(origin,"rev-parse","refs/heads/published"),initial);
     git(upstream,"branch","-f","published",released);
     commit("unreleased C");
-    assert.deepEqual(syncPublished({cwd:checkout,upstream}).sha,released);
-    assert.equal(git(origin,"rev-parse","refs/heads/main"),released);
-    assert.equal(readFileSync(join(checkout,"game.txt"),"utf8"),"released B");
+    assert.equal(syncPublished({cwd:checkout,upstream}).sha,released);
+    assert.equal(git(origin,"rev-parse","refs/heads/published"),released);
+    assert.equal(git(origin,"rev-parse","refs/heads/main"),initial);
+    assert.equal(git(checkout,"rev-parse","HEAD"),initial);
+    assert.equal(readFileSync(join(checkout,"game.txt"),"utf8"),"released A");
     assert.equal(syncPublished({cwd:checkout,upstream}).updated,false);
   });
 });
@@ -115,26 +117,45 @@ test("a missing release channel never falls back to main",()=>{
   },{published:false});
 });
 
-test("diverged or ahead forks are kept intact instead of being forced to the release",()=>{
-  withFork(({git,upstream,origin,checkout,initial,commit})=>{
-    const released=commit("released B");git(upstream,"branch","-f","published",released);
+test("customized or unpublished main commits do not block release synchronization and are never overwritten",()=>{
+  withFork(({git,upstream,origin,checkout,initial})=>{
     writeFileSync(join(checkout,"custom.txt"),"my changes");git(checkout,"add",".");git(checkout,"commit","-m","Fork customization");
+    git(checkout,"push","origin","HEAD:refs/heads/main");
     const own=git(checkout,"rev-parse","HEAD");
-    assert.throws(()=>syncPublished({cwd:checkout,upstream}),/保留原分支/);
+    assert.equal(syncPublished({cwd:checkout,upstream}).updated,true);
+    assert.equal(git(origin,"rev-parse","refs/heads/published"),initial);
     assert.equal(git(checkout,"rev-parse","HEAD"),own);
-    assert.equal(git(origin,"rev-parse","refs/heads/main"),initial);
-    git(checkout,"checkout","--detach",released);
-    git(upstream,"branch","-f","published",initial);
-    assert.throws(()=>syncPublished({cwd:checkout,upstream}),/保留原分支/);
-    assert.equal(git(checkout,"rev-parse","HEAD"),released);
-    assert.equal(git(origin,"rev-parse","refs/heads/main"),initial);
+    assert.equal(git(origin,"rev-parse","refs/heads/main"),own);
+    assert.equal(readFileSync(join(checkout,"custom.txt"),"utf8"),"my changes");
   });
 });
 
-test("forks can use published as their default branch",()=>{
-  withFork(({git,upstream,origin,checkout,commit,branch})=>{
+test("customized or ahead published branches are kept intact",()=>{
+  withFork(({git,upstream,origin,checkout,initial,commit})=>{
     const released=commit("released B");git(upstream,"branch","-f","published",released);
-    assert.equal(syncPublished({cwd:checkout,upstream,branch}).updated,true);
+    writeFileSync(join(checkout,"custom.txt"),"my changes");git(checkout,"add",".");git(checkout,"commit","-m","Customized release");
+    const own=git(checkout,"rev-parse","HEAD");
+    git(checkout,"push","origin","HEAD:refs/heads/published");
+    assert.throws(()=>syncPublished({cwd:checkout,upstream}),/保留原分支/);
+    assert.equal(git(origin,"rev-parse","refs/heads/published"),own);
+    assert.equal(git(checkout,"rev-parse","HEAD"),own);
+    assert.equal(git(origin,"rev-parse","refs/heads/main"),initial);
+  });
+  withFork(({git,upstream,origin,checkout,initial,commit})=>{
+    const released=commit("released B");git(upstream,"branch","-f","published",released);
+    syncPublished({cwd:checkout,upstream});
+    git(upstream,"branch","-f","published",initial);
+    assert.throws(()=>syncPublished({cwd:checkout,upstream}),/保留原分支/);
     assert.equal(git(origin,"rev-parse","refs/heads/published"),released);
-  },{branch:"published"});
+  });
+});
+
+test("feature-branch verification manages only the reserved validation branch",()=>{
+  withFork(({git,upstream,origin,checkout,initial})=>{
+    assert.equal(syncPublished({cwd:checkout,upstream,branch:"codex/published-validation"}).updated,true);
+    assert.equal(git(origin,"rev-parse","refs/heads/codex/published-validation"),initial);
+    assert.equal(git(origin,"for-each-ref","--format=%(refname)","refs/heads/published"),"");
+    assert.equal(git(origin,"rev-parse","refs/heads/main"),initial);
+    assert.throws(()=>syncPublished({cwd:checkout,upstream,branch:"main"}),/不修改 main/);
+  });
 });

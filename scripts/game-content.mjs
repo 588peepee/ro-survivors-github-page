@@ -39,7 +39,7 @@ export async function lastSuccessfulDeployment(get,repository,branch){
     const deployments=await get(`/repos/${repository}/deployments?environment=github-pages&per_page=100&page=${page}`);
     if(!Array.isArray(deployments))throw new Error("Invalid deployment list");
     for(const deployment of [...deployments].sort((a,b)=>b.id-a.id)){
-      if(deployment.environment!=="github-pages" || ![branch,`refs/heads/${branch}`].includes(deployment.ref))continue;
+      if(deployment.environment!=="github-pages" || (branch!==null && ![branch,`refs/heads/${branch}`].includes(deployment.ref)))continue;
       if(!Number.isSafeInteger(deployment.id) || !/^[a-f0-9]{40}$/.test(deployment.sha))throw new Error("Invalid deployment revision");
       const statuses=await get(`/repos/${repository}/deployments/${deployment.id}/statuses?per_page=1`);
       if(!Array.isArray(statuses))throw new Error("Invalid deployment statuses");
@@ -81,7 +81,9 @@ export async function githubGet(path){
 
 if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   try{
-    const plan=await contentPlan({get:githubGet,repository:process.env.GITHUB_REPOSITORY??"",branch:process.env.RO_CI_DEFAULT_BRANCH??"main",entries:localGameTree()});
+    const branch=process.env.RO_CI_ALL_PAGE_REFS==="true"?null:process.env.RO_CI_DEFAULT_BRANCH??"main";
+    const plan=await contentPlan({get:githubGet,repository:process.env.GITHUB_REPOSITORY??"",branch,entries:localGameTree()});
+    if(process.argv.includes("--require-live") && plan.changed)throw new Error("正式版維護更新不能包含尚未上線的遊戲內容。 ");
     console.log(`Game publication: ${plan.reason}; deploy=${plan.changed}. Baseline: ${plan.previousSha??"none"}.`);
     if(process.env.GITHUB_OUTPUT)appendFileSync(process.env.GITHUB_OUTPUT,`changed=${plan.changed}\n`);
   }catch(error){
