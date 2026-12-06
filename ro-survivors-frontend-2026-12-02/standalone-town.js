@@ -5,6 +5,7 @@ import {
 import { createTownNetwork } from "./standalone-town-network.js";
 import { installTownCameraGuard } from "./standalone-town-camera.js";
 import { createNativeTownChat } from "./standalone-town-chat.js";
+import { createWhisperIdentity } from "./standalone-town-whisper.js";
 
 export function prepareSouthGateMap(source, cellSize, tileSize) {
   const area = createTownArea(source.walk, cellSize);
@@ -64,8 +65,9 @@ function createUI(lobby, area, onExit, onRetry, chatUI) {
   };
 }
 
-export function mountSouthGateTown({ lobby, area, camera, tileSize, name, look, jobs, equipment, encodeFacing, applyPeerPose, createChat, onExit, configLoader }) {
-  const id = crypto.randomUUID(), remote = new Map();
+export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, look, jobs, equipment, encodeFacing, applyPeerPose, createChat, onExit, configLoader }) {
+  const whisperIdentity = await createWhisperIdentity();
+  const id = whisperIdentity.id, remote = new Map();
   const restoreCamera = installTownCameraGuard(lobby, area, camera, tileSize);
   let disposed = false, network = null, bootGeneration = 0;
   let seq = 0, lastSentKey = "", lastSentAt = -Infinity, lastMoving = false;
@@ -103,6 +105,18 @@ export function mountSouthGateTown({ lobby, area, camera, tileSize, name, look, 
     lobby.others.delete(peer.id);
     lobby.addOther({ id: peer.id, name: peer.name, look: peer.look, x: peer.motion.x, y: peer.motion.y, f: peer.motion.f });
     const avatar = lobby.others.get(peer.id);
+    const choose = event => {
+      if (event.type === "keydown" && !["Enter", " "].includes(event.key)) return;
+      event.preventDefault(); event.stopPropagation();
+      chatUI.whisperTo(peer.id, peer.name);
+    };
+    avatar.label.classList.add("town-player-name");
+    avatar.label.setAttribute("role", "button");
+    avatar.label.setAttribute("tabindex", "0");
+    avatar.label.setAttribute("aria-label", `密語給${peer.name}`);
+    avatar.label.dataset.peerId = peer.id;
+    avatar.label.addEventListener("click", choose);
+    avatar.label.addEventListener("keydown", choose);
     remote.set(peer.id, { motion: peer.motion, started: performance.now() });
     setMotion(peer.id, peer.motion);
     avatar.update = dt => {
@@ -135,10 +149,11 @@ export function mountSouthGateTown({ lobby, area, camera, tileSize, name, look, 
       }));
       if (disposed || generation !== bootGeneration) return;
       if (!config.supabaseUrl?.startsWith("https://") || !config.publishableKey?.startsWith("sb_publishable_") || !/^[a-z0-9-]{1,80}$/.test(config.room)) throw new Error("Invalid town configuration");
-      const next = await createTownNetwork({ config, id, metadata, area, jobs, equipment, onPeer: addPeer, onMotion: setMotion, onLeave: leave,
+      const next = await createTownNetwork({ config, id, metadata, area, jobs, equipment, whisperIdentity, onPeer: addPeer, onMotion: setMotion, onLeave: leave,
         onStatus: value => { if (!disposed && generation === bootGeneration) ui.status(value); },
         onCount: number => { if (!disposed && generation === bootGeneration) ui.count(number); },
         onChat: message => { if (!disposed) { chatUI.message(message); lobby.bubble(message.id, message.text); } },
+        onWhisper: message => { if (!disposed) chatUI.whisper(message); },
         onEmote: (peerId, value) => { if (!disposed) lobby.showEmote(peerId, value); },
       });
       if (disposed || generation !== bootGeneration) { await next.close(); return; }

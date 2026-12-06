@@ -11,6 +11,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const finite = value => typeof value === "number" && Number.isFinite(value);
 export const validPeerId = value => typeof value === "string" && UUID.test(value);
+export const validWhisperKey = value => typeof value === "string" && /^[A-Za-z0-9_-]{87}$/.test(value);
 export const cleanText = (value, limit = MAX_CHAT_LENGTH) => typeof value === "string"
   ? Array.from(value.normalize("NFC").replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, " ").trim()).slice(0, limit).join("")
   : "";
@@ -164,5 +165,5 @@ export function parsePeer(value, id, area, jobs, equipment) {
   if (!record(value) || value.v !== TOWN_VERSION || value.map !== TOWN_MAP || value.id !== id || !validPeerId(id)) return null;
   const name = cleanText(value.name, 24), look = validateLook(value.look, jobs, equipment), motion = validateMotion(value.motion, area);
   if (!name || !look || !motion) return null;
-  return { id, name, look, motion };
+  return { id, name, look, motion, ...(validWhisperKey(value.whisperKey) ? { whisperKey: value.whisperKey } : {}) };
 }

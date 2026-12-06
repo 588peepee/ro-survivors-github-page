@@ -3,14 +3,24 @@ import { MAX_CHAT_LENGTH, cleanText } from "./standalone-town-protocol.js";
 // Reuse the game's chat controller and existing DOM, including its tabs,
 // history, expression picker, keyboard focus and mobile collapse controls.
 export function createNativeTownChat({ lobby, createChat, getNetwork, name }) {
-  let disposed = false, composing = false;
+  let disposed = false, composing = false, selected = null, lastIncoming = null;
+  const prefix = playerName => `/w ${JSON.stringify(playerName)} `;
   const chat = createChat({
     send(channel, draft) {
+      if (draft.trim().startsWith("/")) {
+        chat.input.value = draft;
+        chat.system('無法辨識指令。密語請用 /w "玩家名稱" 訊息，或 /r 訊息。');
+        return true;
+      }
       if (!getNetwork()?.online) return false;
       void send(channel, draft);
       return true;
     },
-    whisper() { return false; },
+    whisper(playerName, draft, _links, context) {
+      const target = context?.reply ? lastIncoming : selected?.name === playerName ? selected : { name: playerName };
+      void whisper(target, draft, context?.draft ?? `${prefix(playerName)}${draft}`, prefix(playerName));
+      return true;
+    },
     emote(value) {
       if (!getNetwork()?.online) return;
       void getNetwork().sendEmote(value).then(ok => {
@@ -19,7 +29,7 @@ export function createNativeTownChat({ lobby, createChat, getNetwork, name }) {
     },
     command(text) { return lobby.command(text); },
     onFocus() { lobby.keys.clear(); lobby.movePath = null; },
-    pick() { chat.system("南門目前尚未啟用私聊。"); },
+    pick(peerId, playerName) { whisperTo(peerId, playerName); },
     setLang() {},
   });
   const { root, input, log, form } = chat;
@@ -33,11 +43,13 @@ export function createNativeTownChat({ lobby, createChat, getNetwork, name }) {
   log.setAttribute("aria-label", "聊天紀錄");
   const startComposition = () => { composing = true; };
   const endComposition = () => { composing = false; };
+  const edit = () => { if (selected && !input.value.startsWith(prefix(selected.name))) selected = null; };
   const submit = event => {
     if (composing) { event.preventDefault(); event.stopImmediatePropagation(); }
   };
   input.addEventListener("compositionstart", startComposition);
   input.addEventListener("compositionend", endComposition);
+  input.addEventListener("input", edit);
   form.addEventListener("submit", submit, true);
   async function send(channel, draft) {
     if (!cleanText(draft)) return;
@@ -57,6 +69,32 @@ export function createNativeTownChat({ lobby, createChat, getNetwork, name }) {
       chat.system("訊息尚未送出，請稍後重試。");
     }
   }
+  function whisperTo(peerId, playerName) {
+    const peer = getNetwork()?.peer(peerId);
+    if (!peer) { chat.system(`${playerName} 已離開廣場，無法密語。`); return; }
+    selected = { id: peer.id, name: peer.name };
+    chat.whisperTo(peer.name);
+  }
+  async function whisper(target, draft, original, emptyPrefix) {
+    const result = target ? await getNetwork()?.sendWhisper(target, draft).catch(() => ({ ok: false, reason: "offline" })) : { ok: false, reason: "missing" };
+    if (disposed) return;
+    if (result?.ok) {
+      chat.whisper(true, result.name, result.text, result.id);
+      if (input.value === emptyPrefix) {
+        selected = { id: result.id, name: result.name };
+        input.value = prefix(result.name);
+      }
+      return;
+    }
+    if (!input.value || input.value === emptyPrefix) input.value = original;
+    chat.system(({
+      ambiguous: "同名玩家不只一位，請點聊天紀錄或地圖上的玩家名字來密語。",
+      missing: "對方已離開廣場或找不到這個名字，密語未送出。",
+      unsupported: "對方的版本尚不支援密語，請對方重新整理遊戲後再試。",
+      wait: "請稍候片刻再傳送密語。",
+      timeout: "尚未收到對方的收件確認，密語可能未送達，請稍後重試。",
+    })[result?.reason] ?? "連線中斷，密語未送出。請重新連線後再試。");
+  }
   return {
     chat, input,
     status(online) {
@@ -66,14 +104,20 @@ export function createNativeTownChat({ lobby, createChat, getNetwork, name }) {
       input.placeholder = online ? "Enter 聊天，寫下想說的話…" : "正在連線，請稍候…";
     },
     message(message) {
-      chat.push({ ch: message.channel ?? "local", name: message.name, text: message.text, self: false });
+      chat.push({ ch: message.channel ?? "local", name: message.name, text: message.text, id: message.id, self: false });
     },
+    whisper(message) {
+      lastIncoming = { id: message.id, name: message.name };
+      chat.whisper(false, message.name, message.text, message.id);
+    },
+    whisperTo,
     system(text) { chat.system(text); },
     destroy() {
       if (disposed) return;
       disposed = true;
       input.removeEventListener("compositionstart", startComposition);
       input.removeEventListener("compositionend", endComposition);
+      input.removeEventListener("input", edit);
       form.removeEventListener("submit", submit, true);
       root.removeAttribute("aria-label");
       chat.destroy();

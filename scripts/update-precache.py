@@ -21,7 +21,7 @@ def main():
     paths = [entry[0] for entry in original]
     for name in ("standalone-jeweler.js", "standalone-content.js", "standalone-content.css",
                  "standalone-tower.js", "standalone-tower-runtime.js",
-                 "standalone-town.js", "standalone-town-network.js", "standalone-town-protocol.js", "standalone-town-camera.js", "standalone-town-chat.js",
+                 "standalone-town.js", "standalone-town-network.js", "standalone-town-protocol.js", "standalone-town-camera.js", "standalone-town-chat.js", "standalone-town-whisper.js",
                  "standalone-town.css", "standalone-town-config.json", "vendor/supabase-client.js"):
         if name not in paths:
             paths.append(name)

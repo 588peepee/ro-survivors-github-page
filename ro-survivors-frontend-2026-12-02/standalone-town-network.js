@@ -1,6 +1,9 @@
 import { TOWN_MAP, TOWN_VERSION, CHAT_INTERVAL, cleanText, validPeerId, parsePeer, validateMotion } from "./standalone-town-protocol.js";
+import { createWhisperIdentity, createWhisperTransport } from "./standalone-town-whisper.js";
 
-export async function createTownNetwork({ config, id, metadata, area, jobs, equipment, onPeer, onMotion, onLeave, onChat, onEmote = () => {}, onStatus, onCount, clientFactory }) {
+export async function createTownNetwork({ config, id, metadata, area, jobs, equipment, onPeer, onMotion, onLeave, onChat, onWhisper = () => {}, onEmote = () => {}, onStatus, onCount, clientFactory, whisperIdentity }) {
+  const identity = await (whisperIdentity ?? createWhisperIdentity());
+  const snapshot = () => ({ ...metadata(), whisperKey: identity.publicKey });
   const createClient = clientFactory ?? (await import("./vendor/supabase-client.js")).createClient;
   const client = createClient(config.supabaseUrl, config.publishableKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -8,13 +11,19 @@ export async function createTownNetwork({ config, id, metadata, area, jobs, equi
   });
   const peers = new Map(), pending = new Map(), chatTimes = new Map(), chatIds = new Set(), emoteTimes = new Map(), awaitingState = new Set();
   let disposed = false, online = false, roomReady = false, inboxReady = false, trackedSeq = -1;
-  let lastChat = -Infinity, lastEmote = -Infinity, trackingTimer = null, connectTimer = null;
+  let lastChat = -Infinity, lastWhisper = -Infinity, lastEmote = -Infinity, trackingTimer = null, connectTimer = null;
   const channelName = config.room;
   const inbox = client.channel(`${channelName}:inbox:${id}`, { config: { broadcast: { ack: true, self: false } } });
   const room = client.channel(channelName, { config: { broadcast: { ack: true, self: false }, presence: { key: id } } });
   const status = value => { if (!disposed) onStatus(value); };
   const isCurrent = () => !disposed && online;
   const count = () => onCount(peers.size + (online ? 1 : 0));
+  async function sendInbox(to, payload) {
+    const target = client.channel(`${channelName}:inbox:${to}`, { config: { broadcast: { ack: true, self: false } } });
+    try { return (await target.httpSend("whisper", payload)).success === true; }
+    finally { await client.removeChannel(target); }
+  }
+  const whispers = createWhisperTransport({ id, room: channelName, identity, getPeer: peerId => peers.get(peerId), online: isCurrent, sendInbox, onWhisper });
 
   function receiveMotion(peerId, value) {
     const peer = peers.get(peerId), motion = validateMotion(value, area);
@@ -70,12 +79,12 @@ export async function createTownNetwork({ config, id, metadata, area, jobs, equi
   }
   async function sendState(to) {
     if (!isCurrent() || !peers.has(to)) return;
-    const snapshot = metadata();
+    const state = snapshot();
     // Freshly joined players already advertised this exact pose through Presence.
-    if (snapshot.motion.seq <= trackedSeq) return;
+    if (state.motion.seq <= trackedSeq) return;
     const target = client.channel(`${channelName}:inbox:${to}`, { config: { broadcast: { ack: true, self: false } } });
     try {
-      await target.httpSend("state", snapshot);
+      await target.httpSend("state", state);
     } finally { await client.removeChannel(target); }
   }
   function syncPeers() {
@@ -107,9 +116,9 @@ export async function createTownNetwork({ config, id, metadata, area, jobs, equi
   }
   async function track() {
     if (!isCurrent()) return false;
-    const snapshot = metadata();
-    const result = await room.track(snapshot);
-    if (result === "ok") trackedSeq = snapshot.motion.seq;
+    const state = snapshot();
+    const result = await room.track(state);
+    if (result === "ok") trackedSeq = state.motion.seq;
     return result === "ok";
   }
   async function ready() {
@@ -127,6 +136,7 @@ export async function createTownNetwork({ config, id, metadata, area, jobs, equi
   function disconnected() {
     if (disposed) return;
     online = false;
+    whispers.disconnect();
     clearInterval(trackingTimer);
     for (const peerId of peers.keys()) onLeave(peerId);
     peers.clear(); pending.clear(); awaitingState.clear(); chatTimes.clear(); emoteTimes.clear();
@@ -151,6 +161,7 @@ export async function createTownNetwork({ config, id, metadata, area, jobs, equi
   room.on("presence", { event: "sync" }, syncPeers);
   room.on("broadcast", { event: "town" }, ({ payload }) => receive(payload));
   inbox.on("broadcast", { event: "state" }, ({ payload }) => receiveState(payload));
+  inbox.on("broadcast", { event: "whisper" }, ({ payload }) => { void whispers.receive(payload); });
   status("connecting");
   connectTimer = setTimeout(() => { if (!online) status("error"); }, 20000);
   inbox.subscribe(value => subscription("inbox", value));
@@ -159,6 +170,25 @@ export async function createTownNetwork({ config, id, metadata, area, jobs, equi
   return Object.freeze({
     get online() { return online && !disposed; },
     sendMotion: motion => broadcast("motion", motion),
+    peer: peerId => peers.get(peerId),
+    async sendWhisper(target, value) {
+      const text = cleanText(value);
+      if (!text || !isCurrent()) return { ok: false, reason: "offline" };
+      let peer;
+      if (target?.id) peer = peers.get(target.id);
+      else {
+        const name = cleanText(target?.name, 24).toLowerCase();
+        const matches = [...peers.values()].filter(entry => entry.name.toLowerCase() === name);
+        if (matches.length > 1) return { ok: false, reason: "ambiguous" };
+        peer = matches[0];
+      }
+      if (!peer) return { ok: false, reason: "missing" };
+      if (!peer.whisperKey) return { ok: false, reason: "unsupported" };
+      if (performance.now() - lastWhisper < CHAT_INTERVAL) return { ok: false, reason: "wait" };
+      lastWhisper = performance.now();
+      const result = await whispers.send(peer, text);
+      return { ...result, id: peer.id, name: peer.name, text };
+    },
     async sendChat(value, channel = "local") {
       const text = cleanText(value), now = performance.now();
       if (!text || !isCurrent()) return { ok: false, reason: "offline" };
@@ -178,6 +208,7 @@ export async function createTownNetwork({ config, id, metadata, area, jobs, equi
     async close() {
       if (disposed) return;
       disposed = true; online = false;
+      whispers.close();
       clearInterval(trackingTimer); clearTimeout(connectTimer);
       const removal = client.removeAllChannels();
       client.realtime.disconnect();
