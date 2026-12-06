@@ -107,6 +107,28 @@ RO_TEST_PYTHON=/tmp/ro-survivors-test-venv/bin/python npm run test:talents
 
 修改遊戲程式或新增前端模組後，發布前執行 `npm run precache`，同步更新離線預快取的檔案大小與版本。
 
+## 自訂改版公告
+
+每次準備改版時，更新遊戲目錄中的 [release.json](ro-survivors-frontend-2026-12-02/release.json)：
+
+```json
+{
+  "version": "v1.0.0",
+  "changes": [
+    "修正騎士騎兵與十字軍首棵天賦樹的解鎖門檻。",
+    "新增自訂版本資訊，改版公告使用中文更新內容。"
+  ]
+}
+```
+
+1. 將 `version` 改成這次的自訂版本號，例如下一版使用 `v1.0.1`。
+2. 將 `changes` 換成本次實際更新的繁體中文摘要，每一項是一個非空白字串。
+3. 將更新合併到 `Unknown-ai-game/ro-survivors-github-page` 的 `main` 分支。測試與 GitHub Pages 部署成功後，RO Bot 會在正常情況下五分鐘內把版本號、中文更新內容與遊戲連結發到 Discord 的 `#版本更新`。
+
+Bot 會讀取**實際部署提交**中的這份檔案。公告版本會附上短提交碼，例如 `v1.0.0-abc1234`；遊戲網址、完整變更與部署紀錄連結由 Bot 補入。同一提交重新部署不會重複公告。
+
+`version` 最多 80 個字元，`changes` 需有 1–30 項，整份檔案不超過 12,000 bytes。改版時請同步更新版號與摘要；若檔案未變，Bot 會保留版號並改用新提交的摘要。社群 Bot 追蹤的是上述主專案的部署。
+
 ## 上游測試與下游部署
 
 完整測試集中由 `Unknown-ai-game/ro-survivors-github-page` 執行，規則放在 [scripts/ci-policy.mjs](scripts/ci-policy.mjs)，會隨程式碼一起被 fork 與同步。
