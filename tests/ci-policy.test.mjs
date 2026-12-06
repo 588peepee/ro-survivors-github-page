@@ -50,7 +50,7 @@ test("missing, empty, or malformed change lists never skip upstream PR full test
 
 test("published content, not the current documentation file list, controls push and manual publication",()=>{
   for(const eventName of ["push","workflow_dispatch"]){
-    assert.deepEqual(ciPolicy({...upstreamPR,eventName,ref:"refs/heads/main",changedFiles:["README.md"]}),{fullTests:true,deploy:true});
+    assert.deepEqual(ciPolicy({...upstreamPR,eventName,ref:"refs/heads/main",changedFiles:["README.md"]}),{fullTests:true,deploy:eventName==="workflow_dispatch"});
   }
 });
 
@@ -133,9 +133,9 @@ test("upstream PRs receive full tests without a deployment, including PR merge r
   assert.deepEqual(ciPolicy({repository:UPSTREAM_REPOSITORY,eventName:"pull_request",ref:"refs/pull/12/merge"}),{fullTests:true,deploy:false});
 });
 
-test("upstream main updates run the full suite before publishing",()=>{
+test("upstream pushes only validate while manual runs can publish",()=>{
   for(const eventName of ["push","workflow_dispatch"]){
-    assert.deepEqual(ciPolicy({repository:UPSTREAM_REPOSITORY,eventName,ref:"refs/heads/main"}),{fullTests:true,deploy:true});
+    assert.deepEqual(ciPolicy({repository:UPSTREAM_REPOSITORY,eventName,ref:"refs/heads/main"}),{fullTests:true,deploy:eventName==="workflow_dispatch"});
   }
 });
 
@@ -144,7 +144,7 @@ test("an explicitly selected manual fast deployment skips full tests on the defa
 });
 
 test("the fast input cannot skip PR or push tests, or enable a feature-branch deployment",()=>{
-  for(const [eventName,ref,deploy] of [["pull_request","refs/pull/8/merge",false],["push","refs/heads/main",true],["workflow_dispatch","refs/heads/feature",false]]){
+  for(const [eventName,ref,deploy] of [["pull_request","refs/pull/8/merge",false],["push","refs/heads/main",false],["workflow_dispatch","refs/heads/feature",false]]){
     assert.deepEqual(ciPolicy({repository:UPSTREAM_REPOSITORY,eventName,ref,skipFullTests:true}),{fullTests:true,deploy});
   }
 });
@@ -162,7 +162,7 @@ test("downstream PRs never publish, and a manual Pages run keeps its deployment 
 });
 
 test("branch identity is portable and upstream matching is case-insensitive but exact",()=>{
-  assert.deepEqual(ciPolicy({repository:UPSTREAM_REPOSITORY.toUpperCase(),eventName:"push",ref:"refs/heads/release",defaultBranch:"release"}),{fullTests:true,deploy:true});
+  assert.deepEqual(ciPolicy({repository:UPSTREAM_REPOSITORY.toUpperCase(),eventName:"push",ref:"refs/heads/release",defaultBranch:"release"}),{fullTests:true,deploy:false});
   assert.deepEqual(ciPolicy({repository:UPSTREAM_REPOSITORY+"-copy",eventName:"push",ref:"refs/heads/main"}),{fullTests:false,deploy:true});
   assert.deepEqual(ciPolicy({repository:UPSTREAM_REPOSITORY,eventName:"push",ref:"refs/heads/feature"}),{fullTests:false,deploy:false});
   assert.deepEqual(ciPolicy({repository:UPSTREAM_REPOSITORY,eventName:"workflow_dispatch",ref:"refs/heads/feature"}),{fullTests:true,deploy:false});
@@ -189,7 +189,7 @@ test("the workflow environment enables fast mode only for an explicit manual req
         encoding:"utf8",env:{...process.env,GITHUB_OUTPUT:output,RO_CI_REPOSITORY:UPSTREAM_REPOSITORY,RO_CI_EVENT_NAME:eventName,RO_CI_REF:"refs/heads/main",RO_CI_DEFAULT_BRANCH:"main",RO_CI_GAME_CHANGED:"true",RO_CI_SKIP_FULL_TESTS:input},
       });
       assert.equal(result.status,0,result.stderr);
-      assert.equal(readFileSync(output,"utf8"),`full_tests=${fullTests}\ndeploy=true\n`);
+      assert.equal(readFileSync(output,"utf8"),`full_tests=${fullTests}\ndeploy=${eventName==="workflow_dispatch"}\n`);
     }
   }finally{rmSync(directory,{recursive:true,force:true});}
 });

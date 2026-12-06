@@ -29,22 +29,13 @@ jobs:
         with:
           ref: ${{ env.DEFAULT_BRANCH }}
           fetch-depth: 0
-      - name: Fast-forward from upstream main
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Fast-forward from the published upstream release
         id: sync
-        shell: bash
-        run: |
-          git fetch --no-tags https://github.com/Unknown-ai-game/ro-survivors-github-page.git main
-          if [ "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" ]; then
-            echo '已是最新版本，不需同步或重新部署。'
-            exit 0
-          fi
-          if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then
-            echo 'fork 有自己的提交或歷史已分岔，請手動 Sync fork 並檢查修改。' >&2
-            exit 1
-          fi
-          git merge --ff-only FETCH_HEAD
-          git push origin "HEAD:refs/heads/$DEFAULT_BRANCH"
-          echo 'updated=true' >> "$GITHUB_OUTPUT"
+        run: node scripts/sync-published.mjs
       - name: Run the existing Pages deployment
         if: steps.sync.outputs.updated == 'true'
         env:

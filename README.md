@@ -56,7 +56,8 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 ### 1. 建立自己的 fork
 
 1. 在右上角按 **Fork**。在 **Owner** 選自己的帳號，**Repository name** 可保留原名或改名。
-2. 保留 **Copy the main branch only** 即可，然後按 **Create fork**。接下來都在左上角顯示你帳號名稱的那份儲存庫操作。
+2. **取消勾選 Copy the main branch only**，讓 `published` 正式版本分支也複製到 fork，再按 **Create fork**。
+3. 在自己的 fork 到 **Settings → General → Default branch**，將預設分支改成 `published`。這樣首次部署也使用正式版本；`main` 可能包含尚未發布的內容。接下來都在你自己的 fork 操作。
 
 ![GitHub 儲存庫右上角的 Fork 按鈕](https://docs.github.com/assets/cb-34352/images/help/repository/fork-button.png)
 
@@ -72,7 +73,7 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 
 1. 在你的 fork 上方按 **Actions**。如果 GitHub 跳出啟用工作流程的提示，按畫面上的啟用按鈕。
 2. 在左側選 **Deploy RO Survivors to GitHub Pages**，再按列表上方的 **Run workflow**。
-3. 在 **Branch** 選你的預設分支，通常是 `main`，再按彈出選單中的綠色 **Run workflow**。
+3. 在 **Branch** 選你的預設分支，新 fork 建議使用 `published`，再按彈出選單中的綠色 **Run workflow**。
 4. 點開新出現的執行紀錄，等 **deploy** 出現綠色勾勾。 [手動執行工作流程說明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
 
 ![GitHub 儲存庫上方的 Actions 分頁](docs/images/github-actions-tab.png)
@@ -85,12 +86,12 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 
 ![GitHub Pages 發布成功後的網站網址和 Visit site 按鈕](https://github.com/user-attachments/assets/61e44a0a-001b-435a-8226-959319f3d812)
 
-以後把遊戲檔案的更新推到預設分支，就會自動重新部署。如果原本就有一份較舊的 fork，可以先在 fork 首頁用 **Sync fork** 更新，再執行第一次部署。 [同步 fork 的說明](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/syncing-a-fork)
+下游 fork 同步已發布的遊戲更新後，會先跑輕量檢查，再自動部署；內容與自己網站相同時會略過。主專案則只在維護者手動發布成功後更新 `published`，一般 Push／PR 不部署。舊 fork 的移轉方式見[發布與同步說明](docs/ci-publication.md)。
 
 ### 部署卡住時
 
 - **找不到 Run workflow**。先確認在自己的 fork 裡，Actions 已啟用，而且點進了 **Deploy RO Survivors to GitHub Pages** 的頁面。
-- **部署顯示 Skipped**。回到 **Run workflow**，選預設分支再執行一次。
+- **部署顯示 Skipped**。若日誌寫出遊戲內容未變，表示網站已是相同內容，不需要重發；首次部署請確認選的是自己的預設分支。
 - **部署失敗**。在 **Actions** 點進最新的執行紀錄，展開 **deploy** 查看失敗步驟，並確認 **Settings → Pages → Source** 已選 **GitHub Actions**。
 - **部署成功但網站暫時顯示 404**。等幾分鐘後，從 **Settings → Pages → Visit site** 再開一次。
 
@@ -98,18 +99,13 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 
 ## 同步上游更新
 
-同步會把上游專案的新程式碼更新到你的 fork；部署則把你 fork 裡的遊戲發布到 GitHub Pages。可以手動 Sync fork 更新，或讓 Auto Sync 定時同步。
+Auto Sync 只把上游 `published` 已發布版本同步到你的 fork；部署再把遊戲發布到自己的 GitHub Pages。上游 `main` 的未發布提交不會被新版 Auto Sync 同步。
 
-### 手動同步（Sync fork）
+### 立即同步正式版本
 
-1. 開啟**自己的 fork**，回到 **Code** 分頁，確認選的是預設分支，通常是 `main`。
-2. 在檔案列表上方按 **Sync fork**，查看上游有哪些新提交。
-3. 按 **Update branch**，把上游更新合併到自己的分支。若顯示 **This branch is not behind the upstream**，表示目前已是最新版本。
-4. 若更新包含遊戲程式或部署相關檔案，到 **Actions → Deploy RO Survivors to GitHub Pages** 查看進度，等 **deploy** 出現綠色勾勾後再開啟遊戲。只同步 README 等文件時，不會重新部署。
+在自己的 fork 到 **Actions → Auto Sync → Run workflow**，選預設分支執行。有新的正式版本時會同步，並自動啟動 Pages 檢查／部署；不用再手動按第二次部署。
 
-![GitHub fork 首頁檔案列表上方的 Sync fork 選單](docs/images/github-sync-fork.png)
-
-操作方式可參考 [GitHub 官方同步說明](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/syncing-a-fork)。如果同步時出現衝突，需先解決衝突；**Discard commits** 會捨棄自己的提交，請勿把它當成一般同步按鈕。
+GitHub 原生的 **Sync fork** 不會替你確認主站是否已發布。若刻意同步上游 `main`，可能取得未發布內容；要只跟正式版，請使用上述 Auto Sync 入口。同步客製修改前，請先檢查差異；**Discard commits** 會捨棄自己的提交，不是一般同步按鈕。[GitHub 同步說明](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/syncing-a-fork)
 
 ### 自動同步（Auto Sync）
 
@@ -117,15 +113,15 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 
 **新 fork 第一次需要啟用 Auto Sync 的原因**：GitHub 為了避免每份 fork 都自動執行原專案的排程、產生不必要的運算，會預設停用新 fork 的排程工作流程。因此，fork 時雖然會複製 Auto Sync 的檔案，仍需先在自己的 fork 啟用，排程才會開始執行。這是 GitHub 的平台規則，專案沒有另外加設定開關。[GitHub 官方規則](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
 
-啟用後，每 6 小時檢查一次上游 `Unknown-ai-game/ro-survivors-github-page` 的最新 `main`，有新提交才同步並執行自己的 Pages 部署；沒有更新就跳過。排程可能延遲。**自動同步不等待上游測試或發布結果**，自己的 Pages 仍會先通過既有輕量檢查才部署。
+啟用後，每 6 小時檢查上游 `Unknown-ai-game/ro-survivors-github-page` 的 `published` 分支，有新正式版本才同步並啟動自己的 Pages 流程；沒有更新就跳過。排程可能延遲。主專案一般 Push 不會更新這個分支；只有手動發布並確認遊戲已在線上後才會更新。上游尚無 `published` 時會略過，絕不改抓 `main`。
 
 **首次啟用步驟**：
 
-1. 先完成前面的 GitHub Pages 設定與第一次部署。舊 fork 請先手動 **Sync fork → Update branch**，取得 Auto Sync 工作流程。
+1. 先完成前面的 GitHub Pages 設定與第一次部署。舊 fork 必須先取得新版 Auto Sync；舊版仍會同步 `main`，請依[移轉方式](docs/ci-publication.md)切到已發布版本，保留自己的修改。
 2. 在**自己的 fork** 點上方的 **Actions**。若整個 Actions 頁面提示工作流程尚未啟用，先按畫面上的啟用按鈕。
 3. 在左側工作流程列表點 **Auto Sync**。若右側顯示停用提示，按 **Enable workflow**；如果沒有停用提示，這一步可略過。
-4. 想立即檢查更新時，按 **Run workflow**，在 **Branch** 選預設分支（通常是 `main`），再按彈出選單中的 **Run workflow**。也可以等待下一次排程，不一定要手動執行。
-5. 若有同步更新，到 **Actions → Deploy RO Survivors to GitHub Pages** 確認 **deploy** 出現綠色勾勾。若 Auto Sync 顯示「已是最新版本，不需同步或重新部署」，本次沒有另外部署是正常的。
+4. 想立即檢查更新時，按 **Run workflow**，在 **Branch** 選預設分支（新 fork 建議為 `published`），再按彈出選單中的 **Run workflow**。也可以等待下一次排程，不一定要手動執行。
+5. 若有同步更新，到 **Actions → Deploy RO Survivors to GitHub Pages** 確認 **deploy** 出現綠色勾勾。若 Auto Sync 顯示「已是最新已發布版本，不需同步或重新部署」，本次沒有另外部署是正常的。
 
 完成啟用後，Auto Sync 就會每 6 小時自動檢查，無需每次再按 **Enable workflow** 或 **Run workflow**。
 
@@ -133,11 +129,11 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 
 在 **Actions** 左側選擇 **Auto Sync**。[啟用工作流程說明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
 
-**停止自動同步**：到 **Actions → Auto Sync → ⋯ → Disable workflow** 即可。已經啟動的流程需另外到 Actions 取消。手動 Sync fork 與手動部署仍可使用。
+**停止自動同步**：到 **Actions → Auto Sync → ⋯ → Disable workflow** 即可。已經啟動的流程需另外到 Actions 取消。手動執行 Auto Sync 與手動部署仍可使用。
 
 **需要手動處理的情況**：
 
-- **fork 有自己的提交或歷史已分岔**：Auto Sync 只做快轉更新，不會自動合併、強制推送或刪除自己的提交。請手動同步並檢查客製修改。
-- **上游更新涉及 workflow 權限，或分支保護阻止更新**：流程會停止並保留原分支；請先手動 Sync fork 或依儲存庫規則處理，不需要為了同步而放寬保護或提供個人 Token。
+- **fork 有自己的提交、超前正式版或歷史已分岔**：Auto Sync 只做快轉更新，不會強制回退、覆寫或刪除自己的提交。可等待對應版本正式發布，或依移轉方式使用獨立的 `published` 分支。
+- **上游更新涉及 workflow 權限，或分支保護阻止更新**：流程會停止並保留原分支；請依儲存庫規則手動更新已發布版本的 workflow，不需要為了同步而放寬保護或提供個人 Token。
 - **同步成功，但部署未啟動或失敗**：到 **Actions → Deploy RO Survivors to GitHub Pages → Run workflow**，選預設分支手動重新部署。Auto Sync 不會追蹤或重試部署；沒有新提交時也不會再次部署。
 - **長期沒有自動執行**：公開儲存庫連續 60 天沒有活動時，GitHub 會停用排程；到 **Actions → Auto Sync → Enable workflow** 重新啟用。[GitHub 排程停用規則](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
