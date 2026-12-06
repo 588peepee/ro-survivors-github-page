@@ -5517,7 +5517,11 @@ async function enterStandaloneSouthGate(characterId, onBack) {
       formatEmote: value => zM(value),
       createChat: actions => new mG(actions, { guest: true, channels: ["general", "whisper"], defaultChannel: "general", separateWhispers: true, links: false, maxLength: 160, whisper: true, resetWhisper: true, nameAction: "密語給", phrases: nG.filter(text => text !== "¿Comerciamos?") }),
       jobs: new Set([...Wt, ...za].map(job => job.id)),
-      equipment: new Set(Object.keys(Ae).map(Number)),
+      equipment: {
+        items: new Set([...Object.keys(Ae), ...Object.keys(_a)].map(Number)),
+        headgear: new Set(Object.keys(re.manifest.equipment?.headgear ?? {}).map(Number)),
+        cartCount: re.manifest.carts?.length ?? 0,
+      },
       encodeFacing: player => Ev(player.facingX, player.facingY, player.sitting),
       applyPeerPose: (player, position, facing, dx, dy, elapsed) => {
         player.x = position.x; player.y = position.y;

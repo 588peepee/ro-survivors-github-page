@@ -48,6 +48,18 @@ test("remote avatar assets and chat strings are bounded", () => {
   assert.equal(Array.from(cleanText("南".repeat(1000))).length, 160);
 });
 
+test("cosmetic hats use the renderable headgear catalog rather than the combat item list", () => {
+  const jobs = new Set(["swordsman"]);
+  const equipment = { items: new Set([1101]), headgear: new Set([5528, 19998, 400745]), cartCount: 5 };
+  for (const id of [5528, 19998, 400745]) {
+    assert.equal(equipment.items.has(id), false);
+    const look = validateLook({ job: "swordsman", gender: "f", equip: { headTop: id, weapon: 1101, cart: 0 } }, jobs, equipment);
+    assert.deepEqual(look.equip, { headTop: id, weapon: 1101, cart: 0 });
+  }
+  const bad = validateLook({ job: "swordsman", gender: "m", equip: { headTop: 99999, headMid: "../../image", cart: 5 } }, jobs, equipment);
+  assert.deepEqual(bad.equip, {});
+});
+
 test("shipped town configuration contains a public browser key only", async () => {
   const config = JSON.parse(await readFile(new URL("../ro-survivors-frontend-2026-12-02/standalone-town-config.json", import.meta.url), "utf8"));
   assert.deepEqual(Object.keys(config).sort(), ["publishableKey", "room", "supabaseUrl"]);

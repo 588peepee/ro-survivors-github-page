@@ -1,7 +1,7 @@
-import { TOWN_MAP, TOWN_VERSION, CHAT_INTERVAL, cleanText, validPeerId, parsePeer, validateMotion } from "./standalone-town-protocol.js";
+import { TOWN_MAP, TOWN_VERSION, CHAT_INTERVAL, cleanText, validPeerId, parsePeer, validateMotion, validateLook } from "./standalone-town-protocol.js";
 import { createWhisperIdentity, createWhisperTransport } from "./standalone-town-whisper.js";
 
-export async function createTownNetwork({ config, id, metadata, area, jobs, equipment, onPeer, onMotion, onLeave, onChat, onWhisper = () => {}, onEmote = () => {}, onStatus, onCount, clientFactory, whisperIdentity }) {
+export async function createTownNetwork({ config, id, metadata, area, jobs, equipment, onPeer, onMotion, onLook = () => {}, onLeave, onChat, onWhisper = () => {}, onEmote = () => {}, onStatus, onCount, clientFactory, whisperIdentity }) {
   const identity = await (whisperIdentity ?? createWhisperIdentity());
   const snapshot = () => ({ ...metadata(), whisperKey: identity.publicKey });
   const createClient = clientFactory ?? (await import("./vendor/supabase-client.js")).createClient;
@@ -10,7 +10,7 @@ export async function createTownNetwork({ config, id, metadata, area, jobs, equi
     realtime: { heartbeatIntervalMs: 20000 },
   });
   const peers = new Map(), pending = new Map(), chatTimes = new Map(), chatIds = new Set(), emoteTimes = new Map(), awaitingState = new Set();
-  let disposed = false, online = false, roomReady = false, inboxReady = false, trackedSeq = -1;
+  let disposed = false, online = false, roomReady = false, inboxReady = false, trackedSeq = -1, trackedLookSeq = -1;
   let lastChat = -Infinity, lastWhisper = -Infinity, lastEmote = -Infinity, trackingTimer = null, connectTimer = null;
   const channelName = config.room;
   const inbox = client.channel(`${channelName}:inbox:${id}`, { config: { broadcast: { ack: true, self: false } } });
@@ -37,6 +37,15 @@ export async function createTownNetwork({ config, id, metadata, area, jobs, equi
     if (!peer) return;
     if (!peers.has(peer.id)) { buffer(peer.id, { kind: "state", value }); return; }
     receiveMotion(peer.id, peer.motion);
+    receiveLook(peer.id, { look: peer.look, seq: peer.lookSeq });
+  }
+  function receiveLook(peerId, value) {
+    const peer = peers.get(peerId);
+    if (!peer || !Number.isSafeInteger(value?.seq) || value.seq <= peer.lookSeq) return;
+    const look = validateLook(value.look, jobs, equipment);
+    if (!look) return;
+    peer.look = look; peer.lookSeq = value.seq;
+    onLook(peerId, look);
   }
   function buffer(peerId, message) {
     if (!validPeerId(peerId) || pending.size >= 500 && !pending.has(peerId)) return;
@@ -71,17 +80,18 @@ export async function createTownNetwork({ config, id, metadata, area, jobs, equi
       else if (awaitingState.size < 500) awaitingState.add(message.id);
       return;
     }
-    if (!["motion", "chat", "emote"].includes(message.kind)) return;
+    if (!["motion", "chat", "emote", "look"].includes(message.kind)) return;
     if (!peers.has(message.id)) { buffer(message.id, { kind: message.kind, value: message.payload }); return; }
     if (message.kind === "motion") receiveMotion(message.id, message.payload);
     else if (message.kind === "chat") receiveChat(message.id, message.payload);
+    else if (message.kind === "look") receiveLook(message.id, message.payload);
     else receiveEmote(message.id, message.payload);
   }
   async function sendState(to) {
     if (!isCurrent() || !peers.has(to)) return;
     const state = snapshot();
     // Freshly joined players already advertised this exact pose through Presence.
-    if (state.motion.seq <= trackedSeq) return;
+    if (state.motion.seq <= trackedSeq && (state.lookSeq ?? 0) <= trackedLookSeq) return;
     const target = client.channel(`${channelName}:inbox:${to}`, { config: { broadcast: { ack: true, self: false } } });
     try {
       await target.httpSend("state", state);
@@ -96,13 +106,17 @@ export async function createTownNetwork({ config, id, metadata, area, jobs, equi
       if (!peer) continue;
       active.add(peerId);
       if (!peers.has(peerId)) { peers.set(peerId, peer); onPeer(peer); }
-      else receiveMotion(peerId, peer.motion);
+      else {
+        receiveMotion(peerId, peer.motion);
+        receiveLook(peerId, { look: peer.look, seq: peer.lookSeq });
+      }
       const buffered = pending.get(peerId);
       pending.delete(peerId);
       for (const message of buffered ?? []) {
         if (message.kind === "state") receiveState(message.value);
         else if (message.kind === "motion") receiveMotion(peerId, message.value);
         else if (message.kind === "chat") receiveChat(peerId, message.value);
+        else if (message.kind === "look") receiveLook(peerId, message.value);
         else receiveEmote(peerId, message.value);
       }
       if (awaitingState.delete(peerId)) void sendState(peerId).catch(() => {});
@@ -118,7 +132,7 @@ export async function createTownNetwork({ config, id, metadata, area, jobs, equi
     if (!isCurrent()) return false;
     const state = snapshot();
     const result = await room.track(state);
-    if (result === "ok") trackedSeq = state.motion.seq;
+    if (result === "ok") { trackedSeq = state.motion.seq; trackedLookSeq = state.lookSeq ?? 0; }
     return result === "ok";
   }
   async function ready() {
@@ -170,6 +184,13 @@ export async function createTownNetwork({ config, id, metadata, area, jobs, equi
   return Object.freeze({
     get online() { return online && !disposed; },
     sendMotion: motion => broadcast("motion", motion),
+    async sendLook(value, seq) {
+      const look = validateLook(value, jobs, equipment);
+      if (!look || !Number.isSafeInteger(seq) || seq < 1 || !isCurrent()) return false;
+      const ok = await broadcast("look", { look, seq });
+      if (isCurrent()) void track().catch(() => {});
+      return ok;
+    },
     peer: peerId => peers.get(peerId),
     async sendWhisper(target, value) {
       const text = cleanText(value);

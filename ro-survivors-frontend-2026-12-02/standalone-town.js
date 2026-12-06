@@ -71,6 +71,7 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
   const id = whisperIdentity.id, remote = new Map();
   const restoreCamera = installTownCameraGuard(lobby, area, camera, tileSize);
   let disposed = false, network = null, bootGeneration = 0;
+  let currentLook = look, lookSeq = 0;
   let seq = 0, lastSentKey = "", lastSentAt = -Infinity, lastMoving = false;
   let previous = { x: lobby.player.x, y: lobby.player.y }, velocity = { x: 0, y: 0 };
   let frameMotion = { type: "stop", x: previous.x, y: previous.y, seq, at: Date.now(), f: encodeFacing(lobby.player) };
@@ -94,7 +95,16 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
     if (Math.hypot(velocity.x, velocity.y) > 0.01) return { ...base, type: "velocity", vx: velocity.x, vy: velocity.y };
     return { ...base, type: "stop" };
   };
-  const metadata = () => ({ v: TOWN_VERSION, map: TOWN_MAP, id, name, look, motion: makeMotion() });
+  const metadata = () => ({ v: TOWN_VERSION, map: TOWN_MAP, id, name, look: currentLook, lookSeq, motion: makeMotion() });
+  const nativeSetAvatar = lobby.setAvatar;
+  lobby.setAvatar = (parts, nextLook, profile) => {
+    if (disposed) return;
+    nativeSetAvatar.call(lobby, parts, nextLook, profile);
+    if (nextLook && JSON.stringify(nextLook) !== JSON.stringify(currentLook)) {
+      currentLook = nextLook; lookSeq++;
+      void network?.sendLook(currentLook, lookSeq).catch(() => {});
+    }
+  };
   function setMotion(peerId, motion) {
     const peer = remote.get(peerId);
     if (!peer) return;
@@ -148,6 +158,7 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
       if (disposed || generation !== bootGeneration) return;
       if (!config.supabaseUrl?.startsWith("https://") || !config.publishableKey?.startsWith("sb_publishable_") || !/^[a-z0-9-]{1,80}$/.test(config.room)) throw new Error("Invalid town configuration");
       const next = await createTownNetwork({ config, id, metadata, area, jobs, equipment, whisperIdentity, onPeer: addPeer, onMotion: setMotion, onLeave: leave,
+        onLook: (peerId, nextLook) => { if (!disposed) lobby.others.get(peerId)?.setLook(nextLook); },
         onStatus: value => { if (!disposed && generation === bootGeneration) ui.status(value); },
         onCount: number => { if (!disposed && generation === bootGeneration) ui.count(number); },
         onChat: message => { if (!disposed) { chatUI.message(message); lobby.bubble(message.id, message.text); } },
@@ -217,6 +228,7 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
   lobby.destroy = () => {
     if (!disposed) {
       disposed = true; bootGeneration++;
+      lobby.setAvatar = nativeSetAvatar;
       restoreCamera();
       window.removeEventListener("blur", stop); document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("keydown", escape, true); window.removeEventListener("pagehide", pageHide); window.removeEventListener("pageshow", pageShow);

@@ -108,11 +108,16 @@ export function validateLook(value, jobs, equipment) {
   if (value.promotion) result.promotion = value.promotion;
   if (value.peco === true) result.peco = true;
   result.equip = {};
+  const items = equipment?.items ?? equipment;
+  const headgear = equipment?.headgear ?? items;
   if (record(value.equip)) {
-    for (const key of ["headTop", "headMid", "headLow", "weapon", "shield", "offhand", "cart"]) {
+    for (const key of ["headTop", "headMid", "headLow", "weapon", "shield", "offhand"]) {
       const id = value.equip[key];
-      if (Number.isSafeInteger(id) && id > 0 && id < 100000 && (!equipment || equipment.has(id))) result.equip[key] = id;
+      const allowed = key.startsWith("head") ? headgear : items;
+      if (Number.isSafeInteger(id) && id > 0 && id < 10000000 && (!allowed || allowed.has(id))) result.equip[key] = id;
     }
+    const cart = value.equip.cart;
+    if (Number.isInteger(cart) && cart >= 0 && cart < (equipment?.cartCount ?? 5)) result.equip.cart = cart;
   }
   return result;
 }
@@ -165,5 +170,7 @@ export function parsePeer(value, id, area, jobs, equipment) {
   if (!record(value) || value.v !== TOWN_VERSION || value.map !== TOWN_MAP || value.id !== id || !validPeerId(id)) return null;
   const name = cleanText(value.name, 24), look = validateLook(value.look, jobs, equipment), motion = validateMotion(value.motion, area);
   if (!name || !look || !motion) return null;
-  return { id, name, look, motion, ...(validWhisperKey(value.whisperKey) ? { whisperKey: value.whisperKey } : {}) };
+  const lookSeq = value.lookSeq ?? 0;
+  if (!Number.isSafeInteger(lookSeq) || lookSeq < 0) return null;
+  return { id, name, look, lookSeq, motion, ...(validWhisperKey(value.whisperKey) ? { whisperKey: value.whisperKey } : {}) };
 }

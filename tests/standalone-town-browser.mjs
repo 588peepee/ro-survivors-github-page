@@ -24,7 +24,11 @@ config.room += "-test-" + Date.now().toString(36);
 const main = await readFile(new URL("../ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js", import.meta.url), "utf8");
 // These inspection helpers are injected into test responses only, never shipped.
 const hook = `
+const originalTestEquipment=Qs;
+Qs=(character,...args)=>{const equipment=originalTestEquipment(character,...args);if(character.name==='南門測試甲'&&window.__entryHat)equipment.headTop=window.__entryHat;return equipment;};
 window.__townHarness={lobby:()=>ce,cellSize:ta,app:Es,active:()=>({id:pc,name:st(pc)?.name,level:st(pc)?.level}),
+ combatHasHat:id=>Object.hasOwn(Ae,id),
+ async setHead(id){const c=st(pc),look=Yf(c);look.equip={...look.equip};if(id===null)delete look.equip.headTop;else look.equip.headTop=id;ce.setAvatar(await Ta(Cn(c),c.look,look.equip),look);},
  make(name,gender='m') { const c={...OI('swordsman'),id:crypto.randomUUID(),name,slot:0,job:'swordsman',look:{gender,hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:1,jobLevel:1};io(c);window.dispatchEvent(new Event('ro-local-save-imported'));return c.id; }
 };`;
 const chrome = process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -57,6 +61,7 @@ async function participant(name, mobile = false, gender = "m", skew = 0, jitter 
   await page.route("**/standalone-town-config.json", route => route.fulfill({ json: config }));
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => window.__townHarness && !document.querySelector("#sp-play").disabled, null, { timeout: 120000 });
+  if(name==='南門測試甲')await page.evaluate(()=>{window.__entryHat=5528;});
   if (fromSplash) {
     assert.equal(await page.locator("#sp-town").isEnabled(), true);
     for (const [label,width,height] of mobile ? [["mobile",390,844]] : [["desktop",1280,900],["compact",800,540]]) {
@@ -107,6 +112,26 @@ try {
     assert.equal(await person.page.locator("#chat-tabs .whisper").textContent(),"密語");
   }
   report.nativeChatReused = true;
+  const dressedId=await alice.page.evaluate(()=>window.__townHarness.lobby().myId);
+  assert.equal(await alice.page.evaluate(()=>window.__townHarness.combatHasHat(5528)),false,"the regression hat is a cosmetic outside the combat equipment list");
+  const assertHat = async (page,id) => page.waitForFunction(({peerId,hat})=>{
+    const peer=window.__townHarness.lobby().others.get(peerId);
+    if(!peer?.player)return false;
+    const sheets=peer.player.sprite.sheets.headgear;
+    return hat===null ? !peer.look.equip.headTop&&sheets.length===0 : peer.look.equip.headTop===hat&&sheets.length>0&&peer.player.sprite.sprites.get('hg0')?.visible;
+  },{peerId:dressedId,hat:id},{timeout:5000});
+  await assertHat(bob.page,5528);
+  await bob.page.screenshot({path:fileURLToPath(new URL('hat-initial-observer.png',results)),animations:'disabled'});
+  await alice.page.evaluate(()=>window.__townHarness.setHead(19998));
+  await assertHat(bob.page,19998);
+  await bob.page.screenshot({path:fileURLToPath(new URL('hat-changed-observer.png',results)),animations:'disabled'});
+  await alice.page.evaluate(()=>window.__townHarness.setHead(null));
+  await assertHat(bob.page,null);
+  await alice.page.evaluate(()=>window.__townHarness.setHead(5528));
+  await assertHat(bob.page,5528);
+  await alice.page.screenshot({path:fileURLToPath(new URL('hat-initial-owner.png',results)),animations:'disabled'});
+  report.cosmeticHeadgearVisibleToOthers=true;
+  report.liveHatChangesAndRemoval=true;
   const target = await alice.page.evaluate(() => {
     const lobby = window.__townHarness.lobby(), size = window.__townHarness.cellSize, p = lobby.player;
     const candidates = [];
@@ -189,6 +214,23 @@ try {
   report.channelDraftsSeparated = true;
   report.nativeChannelsAndSize = true;
   const eve = await participant("南門測試乙", false, "f");
+  await assertHat(eve.page,5528);
+  report.lateJoinHeadgear=true;
+  // Separate duplicate-name test actors before clicking their map labels.
+  const eveTarget=await eve.page.evaluate(()=>{
+    const h=window.__townHarness,l=h.lobby(),p=l.player;
+    for(const [dx,dy] of [[6,0],[-6,0],[0,6],[0,-6]]){
+      const x=p.x+dx*h.cellSize,y=p.y+dy*h.cellSize;
+      if(l.walk.lineClear(p.x,p.y,x,y)){l.moveTo(x,y);return{x,y,id:l.myId};}
+    }
+    throw new Error('No clear destination to separate test actor labels');
+  });
+  await eve.page.waitForFunction(target=>{
+    const l=window.__townHarness.lobby();return !l.movePath&&Math.hypot(l.player.x-target.x,l.player.y-target.y)<12;
+  },eveTarget);
+  await alice.page.waitForFunction(target=>{
+    const p=window.__townHarness.lobby().others.get(target.id);return p&&Math.hypot(p.x-target.x,p.y-target.y)<12;
+  },eveTarget);
   for (const person of [alice, bob, eve]) await person.page.locator('#south-gate-town[data-players="3"]').waitFor({timeout:30000});
   const bobId = await bob.page.evaluate(() => window.__townHarness.lobby().myId);
   await eve.page.evaluate(async ({config, bobId}) => {
