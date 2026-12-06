@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { STANDALONE_GEAR_IDS } from "../ro-survivors-frontend-2026-12-02/standalone-content.js";
+import { verifyTalentGates } from "./talent-gates-browser.mjs";
 
 const repo = fileURLToPath(new URL("../", import.meta.url));
 const results = new URL("../test-results/", import.meta.url);
@@ -29,6 +30,7 @@ window.__roTest={
  OI,II,BI,Aw,vg,yg,st,io,Yo,Pt,js,za,Wt,Ae,Zt,It,we,Gr,na,f_,PB,qB,QU,A3,
  Rw,ao,ob,Rk,ub,Lh,ig,kn,X5,Ta,Cn,Qs,ox,I1,e3,sC,MI,Bc,ww,D5,b9,g9,$h,ug,Rc,Lv,
  achievements:aC,saveAchievements:ad,closeStylist:t3,
+ talentTreeHtml:FA,talentTooltip:zf,
  showArmorer:VU,openCollection,collectionAdapters,createStandaloneCollectionStore,
  saveLocalJewelSocket,app:Es,scene:()=>re,getWorld:()=>W,close:cl,start:Zi,An,
  settle:Pc,hideGameover:()=>ve('gameover'),
@@ -99,6 +101,7 @@ try {
     return outcomes;
   });
   assert.equal(report.migration.length, 14);
+  report.talentGates = await verifyTalentGates(page, context, url);
 
   report.jeweler = await page.evaluate(async () => {
     const t = window.__roTest, c = t.make('swordsman');
