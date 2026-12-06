@@ -52,7 +52,7 @@ async function participant(name, mobile = false, gender = "m", skew = 0, jitter 
   });
   page.on("pageerror", error => report.errors.push(error.message));
   page.on("response", response => { if (response.status() === 404) console.error("MISSING", new URL(response.url()).pathname); });
-  page.on("console", message => { if (message.type() === "error" && !message.text().includes("Content Security Policy")) console.error(name, message.text()); });
+  page.on("console", message => { if (message.type() === "error" && !message.text().includes("Content Security Policy") && !message.text().includes("ERR_INTERNET_DISCONNECTED")) console.error(name, message.text()); });
   await page.route("**/build/main-B5fPZH1M.js", route => route.fulfill({ contentType: "text/javascript", body: main + hook }));
   await page.route("**/standalone-town-config.json", route => route.fulfill({ json: config }));
   await page.goto(url, { waitUntil: "domcontentloaded" });
@@ -75,8 +75,10 @@ try {
   report.twoParticipants = true;
   for (const person of [alice, bob]) {
     assert.equal(await person.page.locator(".town-chat").count(), 0, "use the native chat rather than a second window");
-    assert.deepEqual(await person.page.locator("#chat-tabs .chat-tab").evaluateAll(nodes => nodes.map(node => [...node.classList].find(c => ["local", "general", "trade", "cn", "ind", "jp", "party"].includes(c)))), ["local", "general"]);
+    assert.deepEqual(await person.page.locator("#chat-tabs .chat-tab").evaluateAll(nodes => nodes.map(node => [...node.classList].find(c => ["local", "general", "whisper", "trade", "cn", "ind", "jp", "party"].includes(c)))), ["general", "whisper"]);
     assert.equal(await person.page.locator("#chat-input").isEnabled(), true, "guest town participants can chat without an original-site account");
+    assert.equal(await person.page.locator("#chat-tabs .general.on").count(),1,"enter town on General by default");
+    assert.equal(await person.page.locator("#chat-tabs .whisper").textContent(),"密語");
   }
   report.nativeChatReused = true;
   const target = await alice.page.evaluate(() => {
@@ -145,9 +147,20 @@ try {
   await alice.page.locator("#chat-input").fill("一般頻道測試");
   await alice.page.locator("#chat-input").press("Enter");
   await bob.page.locator("#chat-log .general").filter({hasText:"一般頻道測試"}).waitFor();
-  await bob.page.locator("#chat-tabs .local").click();
+  await bob.page.locator("#chat-tabs .whisper").click();
   assert.equal(await bob.page.locator("#chat-log .general").filter({hasText:"一般頻道測試"}).count(),0);
-  await alice.page.locator("#chat-tabs .local").click();
+  await bob.page.locator("#chat-tabs .general").click();
+  await alice.page.locator("#chat-input").fill("一般未送草稿");
+  await alice.page.locator("#chat-tabs .whisper").click();
+  await alice.page.locator("#chat-input").fill("還沒選人不能公開");
+  await alice.page.locator("#chat-input").press("Enter");
+  assert.equal(await alice.page.locator("#chat-input").inputValue(),"還沒選人不能公開");
+  assert.equal(await bob.page.locator("#chat-log").getByText("還沒選人不能公開",{exact:false}).count(),0);
+  await alice.page.locator("#chat-tabs .general").click();
+  assert.equal(await alice.page.locator("#chat-input").inputValue(),"一般未送草稿");
+  await alice.page.locator("#chat-input").fill("");
+  report.privateModeBlocksUnaddressedPublicSend = true;
+  report.channelDraftsSeparated = true;
   report.nativeChannelsAndSize = true;
   const eve = await participant("南門測試乙", false, "f");
   for (const person of [alice, bob, eve]) await person.page.locator('#south-gate-town[data-players="3"]').waitFor({timeout:30000});
@@ -174,14 +187,19 @@ try {
   assert.equal(await alice.page.locator("#chat-input").inputValue(),malformed);
   for(const person of [bob,eve]) assert.equal(await person.page.locator("#chat-log").getByText("這段不可外流",{exact:false}).count(),0);
   report.malformedPrivateCommandNeverBroadcasts = true;
+  await alice.page.locator("#chat-tabs .general").click();
   await bob.page.locator("#chat-input").fill("點這裡找我密語");
   await bob.page.locator("#chat-input").press("Enter");
-  const nameLink = alice.page.locator("#chat-log .local").filter({hasText:"點這裡找我密語"}).locator(".chat-name");
+  const nameLink = alice.page.locator("#chat-log .general").filter({hasText:"點這裡找我密語"}).locator(".chat-name");
   await nameLink.click();
   assert.equal(await alice.page.locator("#chat-input").inputValue(), '/w "南門測試乙" ');
   const privateText="點名後只給乙看的秘密";
   await alice.page.locator("#chat-input").pressSequentially(privateText);
   await alice.page.locator("#chat-input").press("Enter");
+  await bob.page.locator("#chat-tabs .whisper.new").waitFor();
+  assert.equal(await bob.page.locator("#chat-tabs .general.on").count(),1,"an incoming whisper must not interrupt the current General composer");
+  assert.equal(await bob.page.locator("#chat-log .whisper").count(),0,"General excludes private history");
+  await bob.page.locator("#chat-tabs .whisper").click();
   await bob.page.locator("#chat-log .whisper:not(.self)").filter({hasText:privateText}).waitFor();
   await alice.page.locator("#chat-log .whisper.self").filter({hasText:privateText}).waitFor();
   assert.equal(await eve.page.locator("#chat-log").getByText(privateText,{exact:false}).count(),0);
@@ -195,7 +213,9 @@ try {
   await alice.page.locator("#chat-input").fill('/r 再回覆乙');
   await alice.page.locator("#chat-input").press("Enter");
   await bob.page.locator("#chat-log .whisper:not(.self)").filter({hasText:"再回覆乙"}).waitFor();
+  await eve.page.locator("#chat-tabs .whisper").click();
   assert.equal(await eve.page.locator("#chat-log .whisper").count(),0,"/r pins the sender session rather than a duplicate name");
+  await eve.page.locator("#chat-tabs .general").click();
   await alice.page.locator(`.town-player-name[data-peer-id="${bobId}"]`).click();
   assert.equal(await alice.page.locator("#chat-input").inputValue(), '/w "南門測試乙" ');
   await alice.page.waitForTimeout(1000);
@@ -207,6 +227,25 @@ try {
   report.replyTargetsExactPeer = true;
   report.nameClicksStartWhisper = true;
   report.encryptedAgainstInboxEavesdropper = true;
+  await alice.page.locator(`.town-player-name[data-peer-id="${bobId}"]`).click();
+  await alice.page.locator("#chat-tabs .general").click();
+  await alice.page.locator("#chat-input").fill('/w ""');
+  await alice.page.locator("#chat-input").press("Enter");
+  await alice.page.locator("#chat-emote").click();
+  await alice.page.locator("#emote-panel .emote-cell").first().click();
+  await alice.page.locator("#chat-log .system").getByText("請先點玩家名字選擇密語對象。",{exact:true}).waitFor();
+  report.hiddenRecipientNeverUsed = true;
+  await alice.page.locator(`.town-player-name[data-peer-id="${bobId}"]`).click();
+  await alice.page.waitForTimeout(1000);
+  await alice.page.locator("#chat-emote").click();
+  await alice.page.locator("#emote-panel .emote-cell").first().click();
+  await alice.page.locator("#chat-log .whisper.self").filter({hasText:"/!"}).waitFor();
+  assert.equal(await bob.page.evaluate(()=>window.__townHarness.lobby().emotes.length),0,"private emotes must not become public world effects");
+  report.privateEmotesStayPrivate = true;
+  await alice.page.screenshot({path:fileURLToPath(new URL("whisper-desktop.png",results)),animations:"disabled"});
+  await alice.page.locator("#chat-tabs .general").click();
+  await bob.page.locator("#chat-tabs .general").click();
+  assert.equal(await alice.page.locator("#chat-input").inputValue(),"","switching to General removes the private recipient prefix");
   await alice.page.locator("#chat-emote").click();
   await alice.page.locator("#emote-panel .emote-cell").first().click();
   await bob.page.waitForFunction(() => window.__townHarness.lobby().emotes.length > 0);
@@ -241,19 +280,23 @@ try {
   report.lateJoinPosition = true;
   await mobile.context.setOffline(true);
   await mobile.page.locator('#south-gate-town[data-connection="reconnecting"]').waitFor({ timeout: 10000 });
-  // A severed connection cannot send a Presence leave; allow the server's
-  // heartbeat timeout to expire rather than assuming immediate removal.
-  await alice.page.locator('#south-gate-town[data-players="1"]').waitFor({ timeout: 60000 });
+  assert.equal(await mobile.page.locator("#chat-input").isEnabled(),false);
+  // Presence cleanup is server-timed. Test the browser's recovery directly,
+  // without assuming a fixed deadline for the remote server's leave event.
+  await mobile.page.waitForTimeout(500);
   await mobile.context.setOffline(false);
   await mobile.page.locator('#south-gate-town[data-connection="online"][data-players="2"]').waitFor({ timeout: 30000 });
   await alice.page.locator('#south-gate-town[data-players="2"]').waitFor({ timeout: 15000 });
   report.reconnection = true;
+  await alice.page.locator("#chat-tabs .general").click();
   await mobile.page.locator("#chat-input").fill("手機也到南門了！");
   await mobile.page.locator("#chat-input").press("Enter");
   await alice.page.getByRole("log").getByText("手機也到南門了！", { exact: false }).waitFor();
   await mobile.page.getByRole("log").getByText("手機也到南門了！", { exact: false }).waitFor();
   await mobile.page.locator("#chat-input").fill('/w "南門測試甲" 手機重連後密語');
   await mobile.page.locator("#chat-input").press("Enter");
+  await alice.page.locator("#chat-tabs .whisper.new").waitFor();
+  await alice.page.locator("#chat-tabs .whisper").click();
   await alice.page.locator("#chat-log .whisper:not(.self)").filter({hasText:"手機重連後密語"}).waitFor();
   await alice.page.locator("#chat-input").fill('/r 手機密語回覆');
   await alice.page.locator("#chat-input").press("Enter");

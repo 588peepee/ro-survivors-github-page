@@ -66,7 +66,7 @@ function createUI(lobby, area, onExit, onRetry, chatUI) {
   };
 }
 
-export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, look, jobs, equipment, encodeFacing, applyPeerPose, createChat, onExit, configLoader }) {
+export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, look, jobs, equipment, encodeFacing, applyPeerPose, createChat, formatEmote, onExit, configLoader }) {
   const whisperIdentity = await createWhisperIdentity();
   const id = whisperIdentity.id, remote = new Map();
   const restoreCamera = installTownCameraGuard(lobby, area, camera, tileSize);
@@ -78,7 +78,7 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
   lobby.classDef = { ...lobby.classDef, speed: lobby.classDef.speed };
   lobby.nameLabel.classList.remove("guest");
   document.body.classList.add("in-south-gate-town");
-  const chatUI = createNativeTownChat({ lobby, createChat, getNetwork: () => network, name });
+  const chatUI = createNativeTownChat({ lobby, createChat, getNetwork: () => network, name, formatEmote });
   lobby.chat = chatUI.chat;
   const ui = createUI(lobby, area, onExit, () => void boot(), chatUI);
   chatUI.system("歡迎來到南門入口廣場。請在小地圖標示的範圍內活動。");
