@@ -17,6 +17,16 @@ test("upstream main updates run the full suite before publishing",()=>{
   }
 });
 
+test("an explicitly selected manual fast deployment skips full tests on the default branch",()=>{
+  assert.deepEqual(ciPolicy({repository:UPSTREAM_REPOSITORY,eventName:"workflow_dispatch",ref:"refs/heads/main",skipFullTests:true}),{fullTests:false,deploy:true});
+});
+
+test("the fast input cannot skip PR or push tests, or enable a feature-branch deployment",()=>{
+  for(const [eventName,ref,deploy] of [["pull_request","refs/pull/8/merge",false],["push","refs/heads/main",true],["workflow_dispatch","refs/heads/feature",false]]){
+    assert.deepEqual(ciPolicy({repository:UPSTREAM_REPOSITORY,eventName,ref,skipFullTests:true}),{fullTests:true,deploy});
+  }
+});
+
 test("downstream Sync fork updates stay lightweight and remain deployable",()=>{
   for(const repository of ["irons163/ro-survivors-github-page","another-owner/custom-name"]){
     assert.deepEqual(ciPolicy({repository,eventName:"push",ref:"refs/heads/main"}),{fullTests:false,deploy:true});
@@ -45,5 +55,19 @@ test("the runner writes lowercase boolean outputs consumed by the workflow",()=>
     });
     assert.equal(result.status,0,result.stderr);
     assert.equal(readFileSync(output,"utf8"),"full_tests=false\ndeploy=true\n");
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+test("the workflow environment enables fast mode only for an explicit manual request",()=>{
+  const directory=mkdtempSync(join(tmpdir(),"ro-ci-fast-"));
+  try{
+    for(const [eventName,input,fullTests] of [["workflow_dispatch","true",false],["workflow_dispatch","false",true],["push","true",true]]){
+      const output=join(directory,`${eventName}-${input}`);
+      const result=spawnSync(process.execPath,[fileURLToPath(new URL("../scripts/ci-policy.mjs",import.meta.url))],{
+        encoding:"utf8",env:{...process.env,GITHUB_OUTPUT:output,RO_CI_REPOSITORY:UPSTREAM_REPOSITORY,RO_CI_EVENT_NAME:eventName,RO_CI_REF:"refs/heads/main",RO_CI_DEFAULT_BRANCH:"main",RO_CI_SKIP_FULL_TESTS:input},
+      });
+      assert.equal(result.status,0,result.stderr);
+      assert.equal(readFileSync(output,"utf8"),`full_tests=${fullTests}\ndeploy=true\n`);
+    }
   }finally{rmSync(directory,{recursive:true,force:true});}
 });
