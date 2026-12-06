@@ -6,7 +6,7 @@ import { createTownNetwork } from "./standalone-town-network.js";
 import { installTownCameraGuard } from "./standalone-town-camera.js";
 import { createNativeTownChat } from "./standalone-town-chat.js";
 import { createWhisperIdentity } from "./standalone-town-whisper.js";
-import { createRemoteMotion } from "./standalone-town-motion.js";
+import { createRemoteMotion, createMotionGate } from "./standalone-town-motion.js";
 
 export function prepareSouthGateMap(source, cellSize, tileSize) {
   const area = createTownArea(source.walk, cellSize);
@@ -76,7 +76,8 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
   const restoreCamera = installTownCameraGuard(lobby, area, camera, tileSize);
   let disposed = false, network = null, bootGeneration = 0;
   let currentLook = look, lookSeq = 0;
-  let seq = 0, lastSentKey = "", lastSentAt = -Infinity, lastMoving = false;
+  let seq = 0;
+  const motionGate = createMotionGate(area.speed);
   let previous = { x: lobby.player.x, y: lobby.player.y }, velocity = { x: 0, y: 0 };
   let frameMotion = { type: "stop", x: previous.x, y: previous.y, seq, at: Date.now(), f: encodeFacing(lobby.player) };
   lobby.myId = id;
@@ -172,7 +173,7 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
       });
       if (disposed || generation !== bootGeneration) { await next.close(); return; }
       network = next;
-      lastSentKey = ""; lastSentAt = -Infinity;
+      motionGate.reset();
     } catch (error) {
       if (disposed || generation !== bootGeneration) return;
       ui.status("error"); chatUI.system("無法加入廣場，請按「重新連線」再試一次。");
@@ -187,15 +188,8 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
     if (speed > area.speed) { velocity.x *= area.speed / speed; velocity.y *= area.speed / speed; }
     previous = { x: p.x, y: p.y };
     frameMotion = makeMotion();
-    const target = frameMotion.type === "path" ? frameMotion.points.at(-1) : null;
-    const key = frameMotion.type === "path" ? `path:${target.x},${target.y}`
-      : frameMotion.type === "velocity" ? `velocity:${Math.round(frameMotion.vx / area.speed * 16)},${Math.round(frameMotion.vy / area.speed * 16)}`
-        : `stop:${Math.round(p.x)},${Math.round(p.y)},${frameMotion.f}`;
-    const now = performance.now(), moving = frameMotion.type !== "stop";
-    const correction = frameMotion.type === "velocity" && now - lastSentAt > 4000;
-    if (network?.online && (key !== lastSentKey || correction) && (!moving && lastMoving || now - lastSentAt >= 160)) {
+    if (network?.online && motionGate.shouldSend(frameMotion)) {
       seq++; frameMotion.seq = seq;
-      lastSentKey = key; lastSentAt = now; lastMoving = moving;
       void network.sendMotion(frameMotion).catch(() => {});
     }
   };
@@ -206,7 +200,7 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
   lobby.openMenu = () => {};
   lobby.onlineEl.onclick = null;
   lobby.onlineEl.classList.remove("pick");
-  const stop = () => { lobby.keys.clear(); lobby.movePath = null; velocity = { x: 0, y: 0 }; lastSentKey = ""; };
+  const stop = () => { lobby.keys.clear(); lobby.movePath = null; velocity = { x: 0, y: 0 }; motionGate.reset(); };
   const visibility = () => { if (document.hidden) { stop(); lobby.sendPosition(0.016); } else network?.resync(); };
   const escape = event => {
     if (event.key !== "Escape" || event.target?.closest?.("#lobby-chat") || document.querySelector(".overlay:not(.hidden)")) return;
