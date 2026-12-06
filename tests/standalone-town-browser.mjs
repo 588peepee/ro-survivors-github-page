@@ -1,0 +1,194 @@
+import assert from "node:assert/strict";
+import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+
+const repo = fileURLToPath(new URL("../", import.meta.url));
+const results = new URL("../test-results/town/", import.meta.url);
+await mkdir(results, { recursive: true });
+const server = spawn("python3", ["serve_local.py", "--no-browser", "--port", "0"], { cwd: repo });
+const url = await new Promise((resolve, reject) => {
+  let output = "";
+  const timer = setTimeout(() => reject(new Error("Local town test server did not start")), 10000);
+  server.stdout.on("data", chunk => {
+    output += chunk;
+    const match = output.match(/http:\/\/127\.0\.0\.1:\d+\//);
+    if (match) { clearTimeout(timer); resolve(match[0]); }
+  });
+  server.once("error", reject);
+});
+const config = JSON.parse(await readFile(new URL("../ro-survivors-frontend-2026-12-02/standalone-town-config.json", import.meta.url), "utf8"));
+config.room += "-test-" + Date.now().toString(36);
+const main = await readFile(new URL("../ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js", import.meta.url), "utf8");
+// These inspection helpers are injected into test responses only, never shipped.
+const hook = `
+window.__townHarness={lobby:()=>ce,cellSize:ta,app:Es,
+ make(name,gender='m') { const c={...OI('swordsman'),id:crypto.randomUUID(),name,slot:0,job:'swordsman',look:{gender,hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:1,jobLevel:1};io(c);window.dispatchEvent(new Event('ro-local-save-imported'));return c.id; }
+};`;
+const chrome = process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+let browser;
+const report = { errors: [] };
+async function participant(name, mobile = false, gender = "m") {
+  const context = await browser.newContext({ viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 900 }, isMobile: mobile, hasTouch: mobile, serviceWorkers: "block" });
+  const page = await context.newPage();
+  page.on("websocket", socket => {
+    for (const event of ["framesent", "framereceived"]) socket.on(event, frame => {
+      try {
+        const raw = JSON.parse(frame.payload);
+        const message = Array.isArray(raw) ? { event: raw[3], payload: raw[4] } : raw;
+        if (message.event === "broadcast") {
+          report.frames ??= []; if (report.frames.length < 50) report.frames.push({ name, event, payload: message.payload });
+        }
+      } catch {}
+    });
+  });
+  page.on("pageerror", error => report.errors.push(error.message));
+  page.on("response", response => { if (response.status() === 404) console.error("MISSING", new URL(response.url()).pathname); });
+  page.on("console", message => { if (message.type() === "error" && !message.text().includes("Content Security Policy")) console.error(name, message.text()); });
+  await page.route("**/build/main-B5fPZH1M.js", route => route.fulfill({ contentType: "text/javascript", body: main + hook }));
+  await page.route("**/standalone-town-config.json", route => route.fulfill({ json: config }));
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => window.__townHarness && !document.querySelector("#sp-play").disabled, null, { timeout: 120000 });
+  await page.locator("#sp-play").click();
+  await page.locator("#charselect:not(.hidden)").waitFor({ timeout: 15000 });
+  await page.evaluate(({ name, gender }) => window.__townHarness.make(name, gender), { name, gender });
+  await page.locator("#btn-town").click();
+  await page.locator('#south-gate-town[data-connection="online"]').waitFor({ timeout: 120000 });
+  await page.locator("#loading").waitFor({ state: "hidden", timeout: 120000 });
+  return { context, page };
+}
+try {
+  browser = await chromium.launch({ ...(existsSync(chrome) ? { executablePath: chrome } : {}), headless: true, args: ["--enable-unsafe-swiftshader"] });
+  const alice = await participant("南門測試甲", false, "f");
+  const bob = await participant("南門測試乙");
+  for (const person of [alice, bob]) await person.page.locator('#south-gate-town[data-players="2"]').waitFor({ timeout: 30000 });
+  await bob.page.waitForFunction(() => [...window.__townHarness.lobby().others.values()].some(other => !!other.player), null, { timeout: 30000 });
+  report.twoParticipants = true;
+  const target = await alice.page.evaluate(() => {
+    const lobby = window.__townHarness.lobby(), size = window.__townHarness.cellSize, p = lobby.player;
+    const candidates = [];
+    for (const [dx, dy] of [[4, 4], [-4, 4], [4, 0], [0, 4], [-4, 0], [0, -4], [-4, -4], [4, -4], [2, 0], [0, 2]]) {
+      const point = { x: p.x + dx * size, y: p.y + dy * size };
+      if (!lobby.walk.lineClear(p.x, p.y, point.x, point.y)) continue;
+      const screen = lobby.world3d.project(point.x, point.y);
+      if (screen.x < 250 || screen.x > innerWidth - 200 || screen.y < 150 || screen.y > innerHeight - 290) continue;
+      const separation = Math.min(...[...lobby.others.values()].map(other => Math.hypot(point.x - other.x, point.y - other.y)));
+      candidates.push({ ...point, screen, start: { x: p.x, y: p.y }, separation });
+    }
+    if (!candidates.length) throw new Error("No visible walkable test destination");
+    return candidates.sort((a,b)=>b.separation-a.separation)[0];
+  });
+  await alice.page.mouse.click(target.screen.x, target.screen.y);
+  await alice.page.waitForFunction(target => {
+    const lobby = window.__townHarness.lobby(), p = lobby.player;
+    return !lobby.movePath && Math.hypot(p.x - target.x, p.y - target.y) < 12;
+  }, target, { timeout: 30000 });
+  const pose = await alice.page.evaluate(() => { const lobby = window.__townHarness.lobby(); return { id: lobby.myId, x: lobby.player.x, y: lobby.player.y }; });
+  await bob.page.waitForFunction(pose => {
+    const other = window.__townHarness.lobby().others.get(pose.id); return other?.player && Math.hypot(other.x - pose.x, other.y - pose.y) < 3;
+  }, pose, { timeout: 15000 });
+  report.movement = pose;
+  await alice.page.locator("#town-chat-input").fill("大家好，南門見！");
+  await alice.page.locator("#town-chat-input").press("Enter");
+  await bob.page.getByRole("log").getByText("大家好，南門見！", { exact: true }).waitFor({ timeout: 15000 });
+  await bob.page.waitForFunction(id => window.__townHarness.lobby().bubbles.get(id)?.el.textContent === "大家好，南門見！", pose.id);
+  await alice.page.getByRole("log").getByText("大家好，南門見！", { exact: true }).waitFor();
+  await alice.page.waitForFunction(() => {
+    const lobby = window.__townHarness.lobby(), bubble = lobby.bubbles.get(lobby.myId)?.el;
+    return bubble && Number(getComputedStyle(bubble).opacity) > 0.95 && document.querySelector("#town-chat-input").value === "";
+  });
+  report.chatAndBubble = true;
+  await alice.page.screenshot({ path: fileURLToPath(new URL("desktop.png", results)), animations: "disabled" });
+  await bob.page.screenshot({ path: fileURLToPath(new URL("second-player.png", results)) });
+  await alice.page.setViewportSize({ width: 800, height: 540 });
+  await alice.page.screenshot({ path: fileURLToPath(new URL("user-800.png", results)), animations: "disabled" });
+  await alice.page.setViewportSize({ width: 1280, height: 900 });
+  await alice.page.waitForTimeout(1000);
+  const hostile = "<img src=x onerror=window.__townXss=true>";
+  await alice.page.locator("#town-chat-input").fill(hostile);
+  await alice.page.locator("#town-chat-input").press("Enter");
+  await bob.page.getByRole("log").getByText(hostile, { exact: true }).waitFor();
+  assert.equal(await bob.page.evaluate(() => !!window.__townXss), false);
+  assert.equal(await bob.page.locator("#town-chat-log img").count(), 0);
+  report.chatTextSafety = true;
+  await bob.context.close();
+  await alice.page.locator('#south-gate-town[data-players="1"]').waitFor({ timeout: 15000 });
+  const mobile = await participant("後到的冒險者", true);
+  await mobile.page.locator('#south-gate-town[data-players="2"]').waitFor({ timeout: 30000 });
+  await mobile.page.waitForFunction(pose => {
+    const other = window.__townHarness.lobby().others.get(pose.id); return other?.player && Math.hypot(other.x - pose.x, other.y - pose.y) < 3;
+  }, pose, { timeout: 20000 });
+  report.lateJoinPosition = true;
+  await mobile.context.setOffline(true);
+  await mobile.page.locator('#south-gate-town[data-connection="reconnecting"]').waitFor({ timeout: 10000 });
+  await alice.page.locator('#south-gate-town[data-players="1"]').waitFor({ timeout: 15000 });
+  await mobile.context.setOffline(false);
+  await mobile.page.locator('#south-gate-town[data-connection="online"][data-players="2"]').waitFor({ timeout: 30000 });
+  await alice.page.locator('#south-gate-town[data-players="2"]').waitFor({ timeout: 15000 });
+  report.reconnection = true;
+  await mobile.page.locator("#town-chat-input").fill("手機也到南門了！");
+  await mobile.page.locator("#town-chat-input").press("Enter");
+  await alice.page.getByRole("log").getByText("手機也到南門了！", { exact: true }).waitFor();
+  await mobile.page.getByRole("log").getByText("手機也到南門了！", { exact: true }).waitFor();
+  await mobile.page.screenshot({ path: fileURLToPath(new URL("mobile.png", results)), animations: "disabled" });
+  assert.equal(await mobile.page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+  report.boundary = await alice.page.evaluate(() => {
+    const { lobby: get, app } = window.__townHarness, lobby = get();
+    app.ticker.stop();
+    for (const key of ["w", "d", "s", "a"]) {
+      lobby.keys.add(key);
+      for (let i = 0; i < 700; i++) {
+        lobby.tick(0.05);
+        if (!lobby.walk.walkable(lobby.player.x, lobby.player.y)) throw new Error("Player escaped bounded collision mask");
+      }
+      lobby.keys.clear(); lobby.tick(0.016);
+    }
+    const pose = { x: lobby.player.x, y: lobby.player.y };
+    app.ticker.start(); return pose;
+  });
+  await mobile.page.locator("#town-exit").click();
+  await mobile.page.locator("#charselect:not(.hidden)").waitFor();
+  await alice.page.locator('#south-gate-town[data-players="1"]').waitFor({ timeout: 15000 });
+  report.leave = true;
+  await alice.page.locator("#town-exit").click();
+  await alice.page.locator("#charselect:not(.hidden)").waitFor();
+  await alice.page.locator("#btn-play").click();
+  await alice.page.waitForFunction(() => {
+    const lobby = window.__townHarness.lobby();
+    return lobby?.map.name === "prontera_plaza" && lobby.npcs.length > 0 && !document.body.classList.contains("in-south-gate-town");
+  }, null, { timeout: 120000 });
+  report.singlePlayerLobbyPreserved = true;
+  assert.deepEqual(report.errors, []);
+  report.ok = true;
+} catch (error) {
+  report.ok = false; report.failure = error.stack;
+  if (browser) {
+    for (const [index, context] of browser.contexts().entries()) {
+      for (const page of context.pages()) {
+        report.debug ??= [];
+        report.debug.push(await page.evaluate(() => {
+          const h=window.__townHarness,l=h?.lobby(); if(!l)return {};
+          return { own: {id:l.myId,x:l.player.x,y:l.player.y,f:l.player.facingX,g:l.player.facingY,sitting:l.player.sitting},others:[...l.others.values()].map(o=>({id:o.id,x:o.x,y:o.y,player:!!o.player})),cellSize:h.cellSize };
+        }).catch(()=>({})));
+        await page.screenshot({ path: fileURLToPath(new URL(`failure-${index}.png`, results)) }).catch(() => {});
+      }
+    }
+  }
+  console.error(error);
+  process.exitCode = 1;
+} finally {
+  // Some desktop-hosted browser transports finish the pages but keep close()
+  // pending. Bound teardown only after every assertion and capture has finished.
+  let timer;
+  const closed = await Promise.race([
+    Promise.resolve(browser?.close()).then(() => true, () => false),
+    new Promise(resolve => { timer = setTimeout(() => resolve(false), 10000); }),
+  ]);
+  clearTimeout(timer);
+  if (!closed) report.cleanupWarning = "Browser transport teardown timed out after completed assertions";
+  server.kill("SIGKILL");
+  await writeFile(new URL("report.json", results), JSON.stringify(report, null, 2));
+}
+process.stdout.write(JSON.stringify({ ...report, frames: report.frames?.length }, null, 2) + "\n", () => process.exit(process.exitCode ?? 0));

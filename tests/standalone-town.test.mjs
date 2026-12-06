@@ -1,0 +1,55 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createTownArea, sampleMotion, validateMotion, validateLook, cleanText } from "../ro-survivors-frontend-2026-12-02/standalone-town-protocol.js";
+
+const openArea = () => createTownArea({ w: 16, h: 16, mask: new Uint8Array(256).fill(1) }, 10,
+  { x0: 2, y0: 2, x1: 14, y1: 14 }, { x: 4, y: 4 });
+
+test("town restricts the original collision map to one connected bounded region", () => {
+  const mask = new Uint8Array(256).fill(1), original = mask.slice();
+  for (let y = 0; y < 16; y++) mask[y * 16 + 8] = 0;
+  const area = createTownArea({ w: 16, h: 16, mask }, 10, { x0: 2, y0: 2, x1: 14, y1: 14 }, { x: 4, y: 4 });
+  assert.equal(area.contains(45, 45), true);
+  assert.equal(area.contains(15, 45), false);
+  assert.equal(area.contains(95, 45), false, "disconnected ground cannot become a spawn or destination");
+  assert.equal(area.contains(area.nearest(10000, -10000).x, area.nearest(10000, -10000).y), true);
+  assert.equal(mask[4 * 16 + 2], original[4 * 16 + 2], "source map must remain available to single-player mode");
+});
+
+test("remote movement cannot cross bounds, water, or accept malformed coordinates", () => {
+  const area = openArea();
+  const base = { type: "path", x: 45, y: 45, seq: 1, at: Date.now(), f: 0 };
+  assert.equal(validateMotion({ ...base, points: [{ x: 1000, y: 45 }] }, area), null);
+  assert.equal(validateMotion({ ...base, x: NaN, points: [{ x: 55, y: 55 }] }, area), null);
+  assert.equal(validateMotion({ ...base, type: "velocity", vx: area.speed * 10, vy: 0 }, area), null);
+  const mask = new Uint8Array(256).fill(1); mask[4 * 16 + 6] = 0;
+  const obstructed = createTownArea({ w: 16, h: 16, mask }, 10, { x0: 2, y0: 2, x1: 14, y1: 14 }, { x: 4, y: 4 });
+  assert.equal(validateMotion({ ...base, points: [{ x: 85, y: 45 }] }, obstructed), null);
+  const velocity = { ...base, type: "velocity", vx: area.speed, vy: 0 };
+  const future = sampleMotion(velocity, 100000, area);
+  assert.equal(area.contains(future.x, future.y), true);
+});
+
+test("long walking paths finish and stop at the last reachable point", () => {
+  const area = createTownArea({ w: 120, h: 10, mask: new Uint8Array(1200).fill(1) }, 10,
+    { x0: 1, y0: 1, x1: 119, y1: 9 }, { x: 2, y: 2 });
+  const motion = validateMotion({ type: "path", x: 25, y: 25, points: [{ x: 1105, y: 25 }], seq: 3, at: 1, f: 0 }, area);
+  assert.ok(motion);
+  assert.deepEqual(sampleMotion(motion, 20, area), { x: 1105, y: 25 });
+});
+
+test("remote avatar assets and chat strings are bounded", () => {
+  const jobs = new Set(["swordsman"]), equipment = new Set([1101]);
+  assert.equal(validateLook({ job: "../../remote", gender: "m" }, jobs, equipment), null);
+  assert.deepEqual(validateLook({ job: "swordsman", gender: "f", hair: 1, equip: { weapon: 1101, headTop: 99999 } }, jobs, equipment).equip, { weapon: 1101 });
+  assert.equal(cleanText("\u202ehello\u0000"), "hello");
+  assert.equal(Array.from(cleanText("南".repeat(1000))).length, 160);
+});
+
+test("shipped town configuration contains a public browser key only", async () => {
+  const config = JSON.parse(await readFile(new URL("../ro-survivors-frontend-2026-12-02/standalone-town-config.json", import.meta.url), "utf8"));
+  assert.deepEqual(Object.keys(config).sort(), ["publishableKey", "room", "supabaseUrl"]);
+  assert.match(config.publishableKey, /^sb_publishable_/);
+  assert.match(config.supabaseUrl, /^https:\/\//);
+});

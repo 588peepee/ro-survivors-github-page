@@ -1,0 +1,26 @@
+---
+version: 1
+slug: "ro-survivors-frontend-2026-12-02-index-html"
+primary_target: "ro-survivors-frontend-2026-12-02/index.html"
+related_targets: ["ro-survivors-frontend-2026-12-02/standalone-town.js","ro-survivors-frontend-2026-12-02/standalone-town.css"]
+---
+
+# South gate town
+
+Mode: Operate inside the existing game experience. This is a scoped extension of the existing RO interface, using its native 3D terrain, character sprites, window chrome, and movement controls. No visual-world replacement or new raster assets.
+
+## Direction contract
+
+THESIS: Enter the real Prontera south gate with the currently selected character, meet other players, and speak through character-anchored bubbles.
+
+OWN-WORLD: Preserve the game's blue beveled windows, light message surfaces, existing type stack and pixel characters. The terrain remains the dominant full-screen surface.
+
+STORY: Choose a saved character, enter the south gate, click or use movement keys, and send a short message. Online, reconnecting, failed, and leaving states stay visible and recoverable.
+
+FIRST VIEWPORT: Native south-gate terrain fills the screen. A small place/status panel and bounded-area minimap establish location; an exit action sits at the top; the chat log and send field sit below. Mobile keeps movement controls clear. A projected boundary marks the allowed entrance area.
+
+FORM: seed: none (pinned). User: “同一張地圖走動、聊天，頭上會冒對話框。地圖先固定用普隆德拉南門那張，且限定走動範圍。”
+
+FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance.
+
+Extension documentation: compare with incumbent game code; preserve existing visual files and document the integration and bounds. No new or replaced visual world.

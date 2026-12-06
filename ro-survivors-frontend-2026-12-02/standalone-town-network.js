@@ -1,0 +1,171 @@
+import { TOWN_MAP, TOWN_VERSION, CHAT_INTERVAL, cleanText, validPeerId, parsePeer, validateMotion } from "./standalone-town-protocol.js";
+
+export async function createTownNetwork({ config, id, metadata, area, jobs, equipment, onPeer, onMotion, onLeave, onChat, onStatus, onCount, clientFactory }) {
+  const createClient = clientFactory ?? (await import("./vendor/supabase-client.js")).createClient;
+  const client = createClient(config.supabaseUrl, config.publishableKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    realtime: { heartbeatIntervalMs: 20000 },
+  });
+  const peers = new Map(), pending = new Map(), chatTimes = new Map(), chatIds = new Set(), awaitingState = new Set();
+  let disposed = false, online = false, roomReady = false, inboxReady = false, trackedSeq = -1;
+  let lastChat = -Infinity, trackingTimer = null, connectTimer = null;
+  const channelName = config.room;
+  const inbox = client.channel(`${channelName}:inbox:${id}`, { config: { broadcast: { ack: true, self: false } } });
+  const room = client.channel(channelName, { config: { broadcast: { ack: true, self: false }, presence: { key: id } } });
+  const status = value => { if (!disposed) onStatus(value); };
+  const isCurrent = () => !disposed && online;
+  const count = () => onCount(peers.size + (online ? 1 : 0));
+
+  function receiveMotion(peerId, value) {
+    const peer = peers.get(peerId), motion = validateMotion(value, area);
+    if (!peer || !motion || motion.seq <= peer.motion.seq) return;
+    peer.motion = motion;
+    onMotion(peerId, motion);
+  }
+  function receiveState(value) {
+    if (disposed || !online || !value || value.id === id) return;
+    const peer = parsePeer(value, value.id, area, jobs, equipment);
+    if (!peer) return;
+    if (!peers.has(peer.id)) { buffer(peer.id, { kind: "state", value }); return; }
+    receiveMotion(peer.id, peer.motion);
+  }
+  function buffer(peerId, message) {
+    if (!validPeerId(peerId) || pending.size >= 500 && !pending.has(peerId)) return;
+    const list = pending.get(peerId) ?? [];
+    list.push(message);
+    pending.set(peerId, list.slice(-3));
+  }
+  function receiveChat(peerId, value) {
+    const peer = peers.get(peerId);
+    if (!peer || !value || !validPeerId(value.messageId) || typeof value.text !== "string" || value.text.length > 640) return;
+    if (chatIds.has(value.messageId)) return;
+    const now = performance.now(), text = cleanText(value.text);
+    if (!text || now - (chatTimes.get(peerId) ?? -Infinity) < CHAT_INTERVAL * 0.8) return;
+    chatTimes.set(peerId, now);
+    chatIds.add(value.messageId);
+    if (chatIds.size > 300) chatIds.delete(chatIds.values().next().value);
+    onChat({ id: peerId, name: peer.name, text, messageId: value.messageId, self: false });
+  }
+  function receive(message) {
+    if (disposed || !online || !message || message.v !== TOWN_VERSION || message.map !== TOWN_MAP || message.id === id || !validPeerId(message.id)) return;
+    if (message.kind === "hello") {
+      if (peers.has(message.id)) void sendState(message.id).catch(() => {});
+      else if (awaitingState.size < 500) awaitingState.add(message.id);
+      return;
+    }
+    if (!["motion", "chat"].includes(message.kind)) return;
+    if (!peers.has(message.id)) { buffer(message.id, { kind: message.kind, value: message.payload }); return; }
+    if (message.kind === "motion") receiveMotion(message.id, message.payload);
+    else receiveChat(message.id, message.payload);
+  }
+  async function sendState(to) {
+    if (!isCurrent() || !peers.has(to)) return;
+    const snapshot = metadata();
+    // Freshly joined players already advertised this exact pose through Presence.
+    if (snapshot.motion.seq <= trackedSeq) return;
+    const target = client.channel(`${channelName}:inbox:${to}`, { config: { broadcast: { ack: true, self: false } } });
+    try {
+      await target.httpSend("state", snapshot);
+    } finally { await client.removeChannel(target); }
+  }
+  function syncPeers() {
+    if (disposed || !online) return;
+    const active = new Set();
+    for (const [peerId, entries] of Object.entries(room.presenceState())) {
+      if (peerId === id || active.size >= 500 || !Array.isArray(entries)) continue;
+      const peer = entries.slice(-3).map(value => parsePeer(value, peerId, area, jobs, equipment)).find(Boolean);
+      if (!peer) continue;
+      active.add(peerId);
+      if (!peers.has(peerId)) { peers.set(peerId, peer); onPeer(peer); }
+      else receiveMotion(peerId, peer.motion);
+      const buffered = pending.get(peerId);
+      pending.delete(peerId);
+      for (const message of buffered ?? []) {
+        if (message.kind === "state") receiveState(message.value);
+        else if (message.kind === "motion") receiveMotion(peerId, message.value);
+        else receiveChat(peerId, message.value);
+      }
+      if (awaitingState.delete(peerId)) void sendState(peerId).catch(() => {});
+    }
+    for (const peerId of peers.keys()) {
+      if (active.has(peerId)) continue;
+      peers.delete(peerId); chatTimes.delete(peerId); pending.delete(peerId); awaitingState.delete(peerId);
+      onLeave(peerId);
+    }
+    count();
+  }
+  async function track() {
+    if (!isCurrent()) return false;
+    const snapshot = metadata();
+    const result = await room.track(snapshot);
+    if (result === "ok") trackedSeq = snapshot.motion.seq;
+    return result === "ok";
+  }
+  async function ready() {
+    if (disposed || online || !roomReady || !inboxReady) return;
+    online = true;
+    status("online");
+    if (!await track()) { disconnected(); return; }
+    if (!isCurrent()) return;
+    syncPeers();
+    await broadcast("hello", {});
+    clearInterval(trackingTimer);
+    trackingTimer = setInterval(() => void track().catch(() => {}), 15000);
+    clearTimeout(connectTimer);
+  }
+  function disconnected() {
+    if (disposed) return;
+    online = false;
+    clearInterval(trackingTimer);
+    for (const peerId of peers.keys()) onLeave(peerId);
+    peers.clear(); pending.clear(); awaitingState.clear(); chatTimes.clear();
+    count(); status("reconnecting");
+  }
+  function subscription(kind, value) {
+    if (disposed) return;
+    if (value === "SUBSCRIBED") {
+      if (kind === "room") roomReady = true; else inboxReady = true;
+      void ready().catch(disconnected);
+    } else if (["CHANNEL_ERROR", "TIMED_OUT", "CLOSED"].includes(value)) {
+      if (kind === "room") roomReady = false; else inboxReady = false;
+      disconnected();
+    }
+  }
+  async function broadcast(kind, payload) {
+    if (!isCurrent()) return false;
+    const result = await room.send({ type: "broadcast", event: "town", payload: { v: TOWN_VERSION, map: TOWN_MAP, id, kind, payload } });
+    return result === "ok";
+  }
+
+  room.on("presence", { event: "sync" }, syncPeers);
+  room.on("broadcast", { event: "town" }, ({ payload }) => receive(payload));
+  inbox.on("broadcast", { event: "state" }, ({ payload }) => receiveState(payload));
+  status("connecting");
+  connectTimer = setTimeout(() => { if (!online) status("error"); }, 20000);
+  inbox.subscribe(value => subscription("inbox", value));
+  room.subscribe(value => subscription("room", value));
+
+  return Object.freeze({
+    get online() { return online && !disposed; },
+    sendMotion: motion => broadcast("motion", motion),
+    async sendChat(value) {
+      const text = cleanText(value), now = performance.now();
+      if (!text || !isCurrent()) return { ok: false, reason: "offline" };
+      if (now - lastChat < CHAT_INTERVAL) return { ok: false, reason: "wait" };
+      lastChat = now;
+      const messageId = crypto.randomUUID();
+      const ok = await broadcast("chat", { text, messageId });
+      return { ok, text, messageId, reason: ok ? null : "offline" };
+    },
+    resync() { if (isCurrent()) void broadcast("hello", {}); },
+    async close() {
+      if (disposed) return;
+      disposed = true; online = false;
+      clearInterval(trackingTimer); clearTimeout(connectTimer);
+      const removal = client.removeAllChannels();
+      client.realtime.disconnect();
+      await removal;
+      peers.clear(); pending.clear(); awaitingState.clear(); chatTimes.clear(); chatIds.clear();
+    },
+  });
+}
