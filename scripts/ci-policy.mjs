@@ -38,7 +38,8 @@ export function ciPolicy({ repository, eventName, ref, defaultBranch = "main", s
   return {
     fullTests: eligible && upstream && !fastDeployment && !documentationPR
       && (eventName === "pull_request" || gameChanged !== false),
-    deploy: eligible && defaultRef && eventName !== "pull_request" && gameChanged === true,
+    deploy: eligible && defaultRef && eventName !== "pull_request" && gameChanged === true
+      && (!upstream || eventName === "workflow_dispatch"),
   };
 }
 

@@ -71,7 +71,11 @@ export async function githubGet(path){
     headers:{Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2026-03-10",...(token?{Authorization:`Bearer ${token}`}:{})},
     signal:AbortSignal.timeout(30000),redirect:"error",
   });
-  if(!response.ok)throw new Error(`GitHub HTTP ${response.status} while checking published content`);
+  if(!response.ok){
+    const error=new Error(`GitHub HTTP ${response.status} while checking published content`);
+    error.status=response.status;
+    throw error;
+  }
   return response.json();
 }
 
