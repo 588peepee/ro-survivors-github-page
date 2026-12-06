@@ -15,7 +15,7 @@ THESIS: Enter the real Prontera south gate with the currently selected character
 
 OWN-WORLD: Preserve the game's blue beveled windows, light message surfaces, existing type stack and pixel characters. The terrain remains the dominant full-screen surface.
 
-STORY: Choose a saved character, enter the south gate, click or use movement keys, and send a short message. Online, reconnecting, failed, and leaving states stay visible and recoverable.
+STORY: Choose a saved character or use the south-gate entry immediately left of Friends in the fountain plaza; enter the south gate with the current character, click or use movement keys, and send a short message. Online, reconnecting, failed, and leaving states stay visible and recoverable.
 
 FIRST VIEWPORT: Native south-gate terrain fills the screen, including tall viewports and north-edge positions. The town camera stops at the textured terrain edge and limits horizon-revealing zoom while keeping names and speech bubbles visible. A small place/status panel and bounded-area minimap establish location; an exit action sits at the top; the original native chat log, input, expression picker, resize controls and mobile toggle remain below, connected to the town. Player names in the chat log and on the map start a targeted whisper; native /w and /r use a private delivery path and never create public bubbles. Only General and Whisper tabs remain, with General selected on entry. Whisper has its own filtered history, highlights new private messages without stealing focus, and never sends unaddressed text publicly; trade and language channels are removed. Mobile keeps movement controls clear. Movement stops at the boundary without a drawn world-space border, as requested by the user.
 

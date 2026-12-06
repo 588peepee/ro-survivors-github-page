@@ -24,7 +24,7 @@ config.room += "-test-" + Date.now().toString(36);
 const main = await readFile(new URL("../ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js", import.meta.url), "utf8");
 // These inspection helpers are injected into test responses only, never shipped.
 const hook = `
-window.__townHarness={lobby:()=>ce,cellSize:ta,app:Es,
+window.__townHarness={lobby:()=>ce,cellSize:ta,app:Es,active:()=>({id:pc,name:st(pc)?.name,level:st(pc)?.level}),
  make(name,gender='m') { const c={...OI('swordsman'),id:crypto.randomUUID(),name,slot:0,job:'swordsman',look:{gender,hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:1,jobLevel:1};io(c);window.dispatchEvent(new Event('ro-local-save-imported'));return c.id; }
 };`;
 const chrome = process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -326,6 +326,18 @@ try {
   await mobile.page.locator("#charselect:not(.hidden)").waitFor();
   await alice.page.locator('#south-gate-town[data-players="1"]').waitFor({ timeout: 15000 });
   report.leave = true;
+  await mobile.page.locator("#btn-play").click();
+  await mobile.page.waitForFunction(()=>window.__townHarness.lobby()?.map.name==='prontera_plaza');
+  await mobile.page.locator("#loading").waitFor({state:"hidden",timeout:120000});
+  const mobileCharacter=await mobile.page.evaluate(()=>window.__townHarness.active());
+  await mobile.page.screenshot({path:fileURLToPath(new URL("plaza-entry-mobile.png",results)),animations:"disabled"});
+  await mobile.page.locator("#lobby-town").click();
+  await mobile.page.locator('#south-gate-town[data-connection="online"]').waitFor({timeout:120000});
+  assert.deepEqual(await mobile.page.evaluate(()=>window.__townHarness.active()),mobileCharacter);
+  await mobile.page.locator("#town-exit").click();
+  await mobile.page.waitForFunction(()=>window.__townHarness.lobby()?.map.name==='prontera_plaza');
+  assert.deepEqual(await mobile.page.evaluate(()=>window.__townHarness.active()),mobileCharacter);
+  report.mobilePlazaShortcut=true;
   await alice.page.locator("#town-exit").click();
   await alice.page.locator("#charselect:not(.hidden)").waitFor();
   await alice.page.locator("#btn-play").click();
@@ -334,6 +346,30 @@ try {
     return lobby?.map.name === "prontera_plaza" && lobby.npcs.length > 0 && !document.body.classList.contains("in-south-gate-town");
   }, null, { timeout: 120000 });
   report.singlePlayerLobbyPreserved = true;
+  await alice.page.locator("#loading").waitFor({state:"hidden",timeout:120000});
+  const currentCharacter=await alice.page.evaluate(()=>window.__townHarness.active());
+  report.plazaEntryLayouts=[];
+  for(const [label,width,height] of [["desktop",1280,900],["compact",800,540]]){
+    await alice.page.setViewportSize({width,height});
+    const geometry=await alice.page.evaluate(()=>{
+      const rect=id=>{const r=document.getElementById(id).getBoundingClientRect();return{x:r.x,y:r.y,right:r.right,bottom:r.bottom};};
+      return{entry:rect('lobby-town'),friends:rect('lobby-friends'),actions:rect('lobby-actions'),place:rect('lobby-place')};
+    });
+    report.plazaEntryLayouts.push({label,...geometry});
+    assert.ok(geometry.entry.right<=geometry.friends.x+1 && Math.abs(geometry.entry.y-geometry.friends.y)<1,"the shortcut sits immediately left of Friends");
+    assert.ok(geometry.actions.x>=0 && geometry.actions.right<=width && geometry.actions.bottom<=height,"the whole action row fits the viewport");
+    const a=geometry.actions,p=geometry.place;
+    assert.ok(!(a.x<p.right&&a.right>p.x&&a.y<p.bottom&&a.bottom>p.y),"the new action row must not overlap the location sign");
+    await alice.page.screenshot({path:fileURLToPath(new URL(`plaza-entry-${label}.png`,results)),animations:"disabled"});
+  }
+  await alice.page.setViewportSize({width:1280,height:900});
+  await alice.page.locator("#lobby-town").press("Enter");
+  await alice.page.locator('#south-gate-town[data-connection="online"]').waitFor({timeout:120000});
+  assert.deepEqual(await alice.page.evaluate(()=>window.__townHarness.active()),currentCharacter);
+  await alice.page.locator("#town-exit").click();
+  await alice.page.waitForFunction(()=>window.__townHarness.lobby()?.map.name==='prontera_plaza');
+  assert.deepEqual(await alice.page.evaluate(()=>window.__townHarness.active()),currentCharacter);
+  report.plazaShortcutRoundTrip=true;
   assert.deepEqual(report.errors, []);
   report.ok = true;
 } catch (error) {

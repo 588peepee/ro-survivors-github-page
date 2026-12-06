@@ -1,4 +1,7 @@
 /* South-gate mode inherits the existing game's RO windows and buttons. */
+@media (min-width: 721px) and (max-width: 1100px) and (min-height: 501px) {
+  .in-lobby:not(.in-south-gate-town) #lobby-place { top: 64px; }
+}
 .in-south-gate-town #lobby-place,
 .in-south-gate-town #lobby-actions,
 .in-south-gate-town #party-frame { display: none !important; }
