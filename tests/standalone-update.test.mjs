@@ -22,7 +22,7 @@ function fixture(scene = "town") {
   window.setTimeout = context.setTimeout;
   serviceWorker.register = async (_url, options) => { registration.options = options; return registration; };
   vm.runInNewContext(source, context);
-  const worker = { postMessage: value => messages.push(value) };
+  const worker = { state: "installed", postMessage: value => messages.push(value) };
   return { context, registration, worker, document, window, messages, notices, timers, intervals, reloads };
 }
 
@@ -75,7 +75,7 @@ test("visible pages check every minute and also check on focus, return and recon
 });
 
 test("a first visit skips only the initial service-worker takeover, not every future update", async () => {
-  const f = fixture();
+  const f = fixture("title");
   const serviceWorker = f.context.navigator.serviceWorker;
   serviceWorker.controller = null;
   await f.context.__pwa.register();
@@ -86,4 +86,53 @@ test("a first visit skips only the initial service-worker takeover, not every fu
   assert.equal(f.reloads.length, 1, "a later activated update reloads even on the same first visit");
   serviceWorker.listeners.get("controllerchange")();
   assert.equal(f.reloads.length, 1, "one activation produces one reload");
+});
+
+test("a server request for fresh code cannot silently activate an update in town", async () => {
+  const f = fixture();
+  await f.context.__pwa.register();
+  f.context.__pwa.requestFresh();
+  await Promise.resolve(); await Promise.resolve();
+  f.context.__pwa.notify(f.worker);
+  assert.deepEqual(f.messages, []);
+  assert.equal(f.notices.length, 1);
+  assert.equal(f.reloads.length, 0);
+});
+
+test("activation in another tab keeps the town running until its own player accepts", async () => {
+  const f = fixture();
+  await f.context.__pwa.register();
+  f.worker.state = "activated";
+  f.context.navigator.serviceWorker.controller = f.worker;
+  f.context.navigator.serviceWorker.listeners.get("controllerchange")();
+  assert.equal(f.reloads.length, 0);
+  assert.equal(f.notices.length, 1);
+  f.notices[0][2][1].run();
+  assert.equal(f.reloads.length, 1, "an already active update reloads only after this player's confirmation");
+});
+
+test("a waiting update reloads the consenting town only after activation", async () => {
+  const f = fixture();
+  await f.context.__pwa.register();
+  f.context.__pwa.notify(f.worker);
+  f.notices[0][2][1].run();
+  assert.deepEqual(f.messages, ["skip-waiting"]);
+  assert.equal(f.reloads.length, 0);
+  f.worker.state = "activated";
+  f.context.navigator.serviceWorker.controller = f.worker;
+  f.context.navigator.serviceWorker.listeners.get("controllerchange")();
+  assert.equal(f.reloads.length, 1);
+});
+
+test("activation in another tab also preserves a battle and postpones its notice", async () => {
+  const f = fixture("battle");
+  await f.context.__pwa.register();
+  f.worker.state = "activated";
+  f.context.navigator.serviceWorker.controller = f.worker;
+  f.context.navigator.serviceWorker.listeners.get("controllerchange")();
+  assert.equal(f.reloads.length, 0);
+  assert.equal(f.notices.length, 0);
+  f.context.W = null; f.context.ce = {};
+  f.timers.at(-1).callback();
+  assert.equal(f.notices.length, 1);
 });
