@@ -5500,8 +5500,10 @@ async function enterStandaloneSouthGate(characterId, onBack) {
     document.querySelector("#loading .loading-text").textContent = "正在前往普隆德拉南門…";
     gt("loading");
     re.releaseScene(["prt_fild08"]);
+    const pet = Zn(character);
     const [source, parts] = await Promise.all([
       re.loadMap("prt_fild08"), Ta(Cn(character), character.look, Qs(character)),
+      re.loadSheets(pet ? [Wo(oo(pet))] : []),
     ]);
     const { map, area } = prepareSouthGateMap(source, ta, dt);
     Gt.hide();
@@ -5509,6 +5511,7 @@ async function enterStandaloneSouthGate(characterId, onBack) {
     const spawn = area.nearest(area.spawn.x + (Math.random() - 0.5) * ta * 8, area.spawn.y + ta * 2 + Math.random() * ta * 3);
     lobby.player.x = spawn.x;
     lobby.player.y = spawn.y;
+    lobby.setPet(pet && oo(pet));
     lobby.inPlaza = (x, y) => area.clamp(x, y);
     pc = characterId;
     document.body.classList.add("in-lobby");
@@ -5521,6 +5524,8 @@ async function enterStandaloneSouthGate(characterId, onBack) {
         items: new Set([...Object.keys(Ae), ...Object.keys(_a)].map(Number)),
         headgear: new Set(Object.keys(re.manifest.equipment?.headgear ?? {}).map(Number)),
         cartCount: re.manifest.carts?.length ?? 0,
+        pets: new Set(Fo.flatMap(pet => z5.has(pet.id) ? [pet.id, `${pet.id}_acc`] : [pet.id])
+          .filter(id => re.sheetInfo(Wo(id)))),
       },
       encodeFacing: player => Ev(player.facingX, player.facingY, player.sitting),
       applyPeerPose: (player, position, facing, dx, dy, elapsed) => {

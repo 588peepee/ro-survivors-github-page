@@ -187,9 +187,10 @@ export async function createTownNetwork({ config, id, metadata, area, jobs, equi
     async sendLook(value, seq) {
       const look = validateLook(value, jobs, equipment);
       if (!look || !Number.isSafeInteger(seq) || seq < 1 || !isCurrent()) return false;
-      const ok = await broadcast("look", { look, seq });
-      if (isCurrent()) void track().catch(() => {});
-      return ok;
+      // Existing peers receive the look immediately; joiners get the current
+      // snapshot via hello/state. Keep Presence on its regular timer so rapid
+      // equipment or pet changes cannot exhaust the client Presence quota.
+      return broadcast("look", { look, seq });
     },
     peer: peerId => peers.get(peerId),
     async sendWhisper(target, value) {

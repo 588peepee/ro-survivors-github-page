@@ -137,6 +137,7 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
       if (!state) return;
       const position = state.step(performance.now(), dt);
       avatar.x = position.x; avatar.y = position.y;
+      avatar.pet?.update(dt, position.x, position.y);
       if (avatar.player) applyPeerPose(avatar.player, position, position.facing, position.dx, position.dy, dt);
     };
   }

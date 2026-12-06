@@ -28,10 +28,16 @@ const originalTestEquipment=Qs;
 Qs=(character,...args)=>{const equipment=originalTestEquipment(character,...args);if(character.name==='南門測試甲'&&window.__entryHat)equipment.headTop=window.__entryHat;return equipment;};
 window.__townHarness={lobby:()=>ce,cellSize:ta,app:Es,active:()=>({id:pc,name:st(pc)?.name,level:st(pc)?.level}),
  character:()=>st(pc),
+ petLoaded:id=>re.sheetInfo(Wo(id))?.loaded,
+ petAccessory(){const pets=Bc();pets.pets.poporing.acc=true;ww(pets);},
  preparePanel(){const c=st(pc);c.level=10;c.jobLevel=10;rC(c);io(c);},
  combatHasHat:id=>Object.hasOwn(Ae,id),
  async setHead(id){const c=st(pc),look=Yf(c);look.equip={...look.equip};if(id===null)delete look.equip.headTop;else look.equip.headTop=id;ce.setAvatar(await Ta(Cn(c),c.look,look.equip),look);},
- make(name,gender='m') { const c={...OI('swordsman'),id:crypto.randomUUID(),name,slot:0,job:'swordsman',look:{gender,hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:1,jobLevel:1};io(c);window.dispatchEvent(new Event('ro-local-save-imported'));return c.id; }
+ make(name,gender='m') { const c={...OI('swordsman'),id:crypto.randomUUID(),name,slot:0,job:'swordsman',look:{gender,hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:1,jobLevel:1};
+ if(name==='南門測試乙'&&gender==='m'){
+   const pets=Bc();for(const id of ['poporing','poring'])pets.pets[id]={intimacy:1000,at:Date.now()};ww(pets);c.pet='poporing';
+ }
+ io(c);window.dispatchEvent(new Event('ro-local-save-imported'));return c.id; }
 };`;
 const chrome = process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 let browser;
@@ -114,6 +120,33 @@ try {
     assert.equal(await person.page.locator("#chat-tabs .whisper").textContent(),"密語");
   }
   report.nativeChatReused = true;
+  const petOwnerId=await bob.page.evaluate(()=>window.__townHarness.lobby().myId);
+  const assertPet=async(page,petId)=>page.waitForFunction(({ownerId,petId})=>{
+    const h=window.__townHarness,l=h.lobby(),owner=l.myId===ownerId?l:l.others.get(ownerId);
+    return owner && (petId===null ? !owner.pet && !owner.petId : owner.petId===petId && owner.pet?.sprite.visible && h.petLoaded(petId));
+  },{ownerId:petOwnerId,petId},{timeout:15000});
+  await assertPet(bob.page,'poporing');
+  await assertPet(alice.page,'poporing');
+  await alice.page.screenshot({path:fileURLToPath(new URL('pet-initial-observer.png',results)),animations:'disabled'});
+  report.petVisibleOnEntryToOwnerAndObserver=true;
+  const petDestination=await bob.page.evaluate(()=>{
+    const h=window.__townHarness,l=h.lobby(),p=l.player,start={x:l.pet.x,y:l.pet.y};
+    for(const [dx,dy] of [[6,0],[-6,0],[0,6],[0,-6]]){
+      const x=p.x+dx*h.cellSize,y=p.y+dy*h.cellSize;
+      if(l.walk.lineClear(p.x,p.y,x,y)){l.moveTo(x,y);return{x,y,start};}
+    }
+    throw new Error('No clear pet-follow destination');
+  });
+  await bob.page.waitForFunction(({x,y})=>{
+    const l=window.__townHarness.lobby();return !l.movePath&&Math.hypot(l.player.x-x,l.player.y-y)<12;
+  },petDestination);
+  for(const page of [bob.page,alice.page]) await page.waitForFunction(({ownerId,destination})=>{
+    const l=window.__townHarness.lobby(),owner=l.myId===ownerId?l:l.others.get(ownerId),pet=owner?.pet;
+    const x=owner===l?l.player.x:owner?.x,y=owner===l?l.player.y:owner?.y;
+    return pet&&Math.hypot(x-destination.x,y-destination.y)<12&&Math.hypot(pet.x-x,pet.y-y)<90&&Math.hypot(pet.x-destination.start.x,pet.y-destination.start.y)>64;
+  },{ownerId:petOwnerId,destination:petDestination},{timeout:15000});
+  await alice.page.screenshot({path:fileURLToPath(new URL('pet-follow-observer.png',results)),animations:'disabled'});
+  report.remotePetFollowsRenderedOwner=true;
   const dressedId=await alice.page.evaluate(()=>window.__townHarness.lobby().myId);
   assert.equal(await alice.page.evaluate(()=>window.__townHarness.combatHasHat(5528)),false,"the regression hat is a cosmetic outside the combat equipment list");
   const assertHat = async (page,id) => page.waitForFunction(({peerId,hat})=>{
@@ -203,6 +236,22 @@ try {
   }
   await panelPage.setViewportSize({width:1280,height:900});
   report.characterPanel={statPointsSaved:true,skillPointsSaved:true,equipmentSavedAndVisible:true,roomAndPositionPreserved:true,keyboardShortcut:true};
+  const choosePet=async id=>{
+    await bob.page.locator('#town-character').click();
+    await bob.page.locator('#charpanel .tab-btn[data-tab="pets"]').click();
+    await bob.page.locator(`#cp-pets [data-pet="${id}"]`).click();
+    await bob.page.locator('#cp-pet-detail [data-pet-use]').click();
+    await bob.page.locator('#cp-back').click();
+  };
+  await choosePet('poring');
+  for(const page of [bob.page,alice.page])await assertPet(page,'poring');
+  await choosePet('poring'); // The native button now puts the active pet away.
+  for(const page of [bob.page,alice.page])await assertPet(page,null);
+  await bob.page.evaluate(()=>window.__townHarness.petAccessory());
+  await choosePet('poporing');
+  for(const page of [bob.page,alice.page])await assertPet(page,'poporing_acc');
+  await alice.page.screenshot({path:fileURLToPath(new URL('pet-accessory-observer.png',results)),animations:'disabled'});
+  report.petSwitchRemovalAndAccessorySynced=true;
   const target = await alice.page.evaluate(() => {
     const lobby = window.__townHarness.lobby(), size = window.__townHarness.cellSize, p = lobby.player;
     const candidates = [];
@@ -286,6 +335,8 @@ try {
   report.nativeChannelsAndSize = true;
   const eve = await participant("南門測試乙", false, "f");
   await assertHat(eve.page,5528);
+  await assertPet(eve.page,'poporing_acc');
+  report.lateJoinPet=true;
   report.lateJoinHeadgear=true;
   // Separate duplicate-name test actors before clicking their map labels.
   const eveTarget=await eve.page.evaluate(()=>{
