@@ -36,8 +36,8 @@
 [data-connection="online"] #town-connection { color: #206446; }
 [data-connection="error"] #town-connection,
 [data-connection="reconnecting"] #town-connection { color: #8c3d26; }
-.town-actions { top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); }
-.town-actions .ro-btn { min-height: 38px; }
+.town-actions { display: flex; gap: 8px; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); }
+.town-actions .ro-btn { min-height: 38px; margin: 0; }
 .town-minimap { top: 66px; right: max(16px, env(safe-area-inset-right)); width: 144px; }
 .town-minimap .ro-title { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; }
 #town-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -54,9 +54,14 @@
   .town-place-body { gap: 1px; padding: 6px 10px; }
   .town-actions { top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); }
   .town-actions .ro-btn { min-height: 42px; padding-inline: 10px; font-size: 13px; }
+  .town-actions .desktop-only { display: none; }
   .town-minimap { top: 60px; right: max(8px, env(safe-area-inset-right)); width: 98px; }
   .town-minimap .ro-title { display: grid; justify-content: center; gap: 0; text-align: center; font-size: 11px; }
   .town-minimap-image { margin: 4px; }
+}
+@media (max-width: 360px) {
+  .town-actions { flex-direction: column; align-items: flex-end; gap: 6px; }
+  .town-minimap { top: 112px; }
 }
 /* Keep the native chat controls; only adjust town-specific mobile placement. */
 .in-south-gate-town #lobby-chat { zoom: 1; }

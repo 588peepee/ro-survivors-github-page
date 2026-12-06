@@ -27,6 +27,8 @@ const hook = `
 const originalTestEquipment=Qs;
 Qs=(character,...args)=>{const equipment=originalTestEquipment(character,...args);if(character.name==='南門測試甲'&&window.__entryHat)equipment.headTop=window.__entryHat;return equipment;};
 window.__townHarness={lobby:()=>ce,cellSize:ta,app:Es,active:()=>({id:pc,name:st(pc)?.name,level:st(pc)?.level}),
+ character:()=>st(pc),
+ preparePanel(){const c=st(pc);c.level=10;c.jobLevel=10;rC(c);io(c);},
  combatHasHat:id=>Object.hasOwn(Ae,id),
  async setHead(id){const c=st(pc),look=Yf(c);look.equip={...look.equip};if(id===null)delete look.equip.headTop;else look.equip.headTop=id;ce.setAvatar(await Ta(Cn(c),c.look,look.equip),look);},
  make(name,gender='m') { const c={...OI('swordsman'),id:crypto.randomUUID(),name,slot:0,job:'swordsman',look:{gender,hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:1,jobLevel:1};io(c);window.dispatchEvent(new Event('ro-local-save-imported'));return c.id; }
@@ -132,6 +134,75 @@ try {
   await alice.page.screenshot({path:fileURLToPath(new URL('hat-initial-owner.png',results)),animations:'disabled'});
   report.cosmeticHeadgearVisibleToOthers=true;
   report.liveHatChangesAndRemoval=true;
+  // Use the actual native editor while another connected player observes.
+  const panelPage = bob.page;
+  await panelPage.evaluate(() => window.__townHarness.preparePanel());
+  const townBefore = await panelPage.evaluate(() => {
+    const l=window.__townHarness.lobby(),p=l.player,size=window.__townHarness.cellSize;
+    for(const [dx,dy] of [[8,0],[-8,0],[0,8],[0,-8]]){
+      const x=p.x+dx*size,y=p.y+dy*size;
+      if(l.walk.lineClear(p.x,p.y,x,y)){l.moveTo(x,y);break;}
+    }
+    return {id:l.myId,speed:l.classDef.speed};
+  });
+  await panelPage.locator('#town-character').press('Enter');
+  await panelPage.locator('#charpanel:not(.hidden)').waitFor();
+  assert.equal(await panelPage.locator('#cp-back').textContent(),'返回南門聊天室');
+  const paused = await panelPage.evaluate(() => {
+    const l=window.__townHarness.lobby();return {x:l.player.x,y:l.player.y,path:l.movePath};
+  });
+  assert.equal(paused.path,null,'opening the panel cancels the old movement destination');
+  const before = await panelPage.evaluate(() => window.__townHarness.character());
+  await panelPage.locator('#charpanel .tab-btn[data-tab="stats"]').click();
+  await panelPage.locator('#cp-prim .prim-btn[data-s="str"][data-d="1"]').click();
+  const afterStat=await panelPage.evaluate(()=>window.__townHarness.character());
+  assert.equal(afterStat.stats.str,before.stats.str+1,'native stat editor saves allocated points');
+  await panelPage.locator('#charpanel .tab-btn[data-tab="talents"]').click();
+  const talent=panelPage.locator('#cp-trees .talent.can').first();
+  const talentId=await talent.getAttribute('data-t');
+  await talent.click();
+  const afterTalent=await panelPage.evaluate(()=>window.__townHarness.character());
+  assert.equal(afterTalent.talents[talentId],(before.talents[talentId]??0)+1,'native skill editor saves allocated points');
+  await panelPage.locator('#charpanel .tab-btn[data-tab="equip"]').click();
+  await panelPage.locator('#charpanel .equip-slot[data-slot="weapon"]').click();
+  await panelPage.locator('#cp-unequip').click();
+  assert.equal(await panelPage.evaluate(()=>!!window.__townHarness.character().equipped.weapon),false);
+  await panelPage.locator('#cp-back').click();
+  await panelPage.waitForTimeout(600);
+  assert.deepEqual(await panelPage.evaluate(()=>{
+    const l=window.__townHarness.lobby();return {id:l.myId,speed:l.classDef.speed,x:l.player.x,y:l.player.y};
+  }),{...townBefore,x:paused.x,y:paused.y},'return preserves the room, position and fixed movement speed');
+  await alice.page.waitForFunction(id=>!window.__townHarness.lobby().others.get(id)?.look.equip.weapon,townBefore.id);
+  // Keyboard shortcut and repeated opening use the same saved character.
+  await panelPage.locator('#town-character').focus();
+  await panelPage.keyboard.press('c');
+  await panelPage.locator('#charpanel:not(.hidden)').waitFor();
+  await panelPage.locator('#charpanel .equip-slot[data-slot="weapon"]').click();
+  await panelPage.locator('#cp-eq-list .cand-eq').first().click();
+  const dressed=await panelPage.evaluate(()=>window.__townHarness.character());
+  assert.ok(dressed.equipped.weapon,'native equipment editor saves the selected weapon');
+  assert.equal(dressed.stats.str,afterStat.stats.str);
+  assert.equal(dressed.talents[talentId],afterTalent.talents[talentId]);
+  for(const [label,width,height] of [['desktop',1280,900],['compact',800,540],['mobile',390,844]]){
+    await panelPage.setViewportSize({width,height});
+    await panelPage.waitForTimeout(300);
+    await panelPage.screenshot({path:fileURLToPath(new URL(`character-panel-${label}.png`,results)),animations:'disabled'});
+  }
+  await panelPage.locator('#cp-back').click();
+  await alice.page.waitForFunction(id=>!!window.__townHarness.lobby().others.get(id)?.look.equip.weapon,townBefore.id);
+  for(const [label,width,height] of [['desktop',1280,900],['compact',800,540],['mobile',390,844],['narrow',320,700]]){
+    await panelPage.setViewportSize({width,height});
+    await panelPage.waitForTimeout(300);
+    const geometry=await panelPage.evaluate(()=>{
+      const box=s=>{const r=document.querySelector(s).getBoundingClientRect();return {x:r.x,right:r.right,y:r.y,bottom:r.bottom};};
+      return {heading:box('.town-heading'),actions:box('.town-actions'),map:box('.town-minimap')};
+    });
+    assert.ok(geometry.actions.x>=geometry.heading.right+4,'town character actions do not cover the place heading');
+    assert.ok(geometry.actions.right<=width && geometry.actions.bottom<=geometry.map.y,'town actions fit above the minimap');
+    await panelPage.screenshot({path:fileURLToPath(new URL(`character-entry-${label}.png`,results)),animations:'disabled'});
+  }
+  await panelPage.setViewportSize({width:1280,height:900});
+  report.characterPanel={statPointsSaved:true,skillPointsSaved:true,equipmentSavedAndVisible:true,roomAndPositionPreserved:true,keyboardShortcut:true};
   const target = await alice.page.evaluate(() => {
     const lobby = window.__townHarness.lobby(), size = window.__townHarness.cellSize, p = lobby.player;
     const candidates = [];
@@ -341,6 +412,12 @@ try {
   await eve.context.close();
   await alice.page.locator('#south-gate-town[data-players="1"]').waitFor({ timeout: 30000 });
   const mobile = await participant("後到的冒險者", true, "m", 0, false, true);
+  await mobile.page.locator('#town-character').tap();
+  await mobile.page.locator('#charpanel:not(.hidden)').waitFor();
+  await mobile.page.screenshot({path:fileURLToPath(new URL('character-panel-touch.png',results)),animations:'disabled'});
+  await mobile.page.locator('#cp-back').tap();
+  await mobile.page.locator('#south-gate-town[data-connection="online"]').waitFor();
+  report.touchCharacterPanel=true;
   await mobile.page.locator('#south-gate-town[data-players="2"]').waitFor({ timeout: 30000 });
   await mobile.page.waitForFunction(pose => {
     const other = window.__townHarness.lobby().others.get(pose.id); return other?.player && Math.hypot(other.x - pose.x, other.y - pose.y) < 3;

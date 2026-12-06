@@ -22,7 +22,7 @@ export function prepareSouthGateMap(source, cellSize, tileSize) {
   return { map, area };
 }
 
-function createUI(lobby, area, onExit, onRetry, chatUI) {
+function createUI(lobby, area, onExit, onCharacter, onRetry, chatUI) {
   const root = document.createElement("div");
   root.id = "south-gate-town";
   root.lang = "zh-Hant";
@@ -31,7 +31,7 @@ function createUI(lobby, area, onExit, onRetry, chatUI) {
       <div class="ro-title" role="heading" aria-level="1">普隆德拉南門</div>
       <div class="town-place-body"><strong>南門入口廣場</strong><span id="town-connection" role="status">正在連線…</span><button class="ro-btn small" id="town-retry" type="button" hidden>重新連線</button></div>
     </div>
-    <div class="town-actions"><button class="ro-btn" id="town-exit" type="button">離開廣場</button></div>
+    <div class="town-actions"><button class="ro-btn" id="town-character" type="button" aria-keyshortcuts="C">人物 <kbd class="desktop-only">C</kbd></button><button class="ro-btn" id="town-exit" type="button">離開廣場</button></div>
     <aside class="town-minimap ro-window" aria-label="南門活動範圍小地圖">
       <div class="ro-title">活動範圍 <span id="town-count">0 人</span></div>
       <div class="town-minimap-image"><img src="assets/maps/prt_fild08/minimap.png" alt="普隆德拉南門地圖" draggable="false"><span class="town-map-bounds"></span><i class="town-map-self"></i></div>
@@ -40,6 +40,10 @@ function createUI(lobby, area, onExit, onRetry, chatUI) {
   document.getElementById("lobby-ui").append(root);
   const $ = selector => root.querySelector(selector);
   $("#town-exit").addEventListener("click", onExit);
+  $("#town-character").addEventListener("click", onCharacter);
+  $("#town-character").addEventListener("keydown", event => {
+    if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+  });
   $("#town-retry").addEventListener("click", onRetry);
   Object.assign($(".town-map-bounds").style, {
     left: `${area.bounds.x0 / area.w * 100}%`, top: `${area.bounds.y0 / area.h * 100}%`,
@@ -66,7 +70,7 @@ function createUI(lobby, area, onExit, onRetry, chatUI) {
   };
 }
 
-export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, look, jobs, equipment, encodeFacing, applyPeerPose, createChat, formatEmote, onExit, configLoader }) {
+export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, look, jobs, equipment, encodeFacing, applyPeerPose, createChat, formatEmote, onCharacter, onExit, configLoader }) {
   const whisperIdentity = await createWhisperIdentity();
   const id = whisperIdentity.id, remote = new Map();
   const restoreCamera = installTownCameraGuard(lobby, area, camera, tileSize);
@@ -81,7 +85,7 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
   document.body.classList.add("in-south-gate-town");
   const chatUI = createNativeTownChat({ lobby, createChat, getNetwork: () => network, name, formatEmote });
   lobby.chat = chatUI.chat;
-  const ui = createUI(lobby, area, onExit, () => void boot(), chatUI);
+  const ui = createUI(lobby, area, onExit, onCharacter, () => void boot(), chatUI);
   chatUI.system("歡迎來到南門入口廣場。請在小地圖標示的範圍內活動。");
   const makeMotion = () => {
     const p = lobby.player;
