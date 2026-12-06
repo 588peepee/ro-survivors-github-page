@@ -5,13 +5,14 @@ import { resolve } from "node:path";
 // Keep this with the shared project, so downstream forks need no configuration.
 export const UPSTREAM_REPOSITORY = "Unknown-ai-game/ro-survivors-github-page";
 
-export function ciPolicy({ repository, eventName, ref, defaultBranch = "main" }) {
+export function ciPolicy({ repository, eventName, ref, defaultBranch = "main", skipFullTests = false }) {
   const upstream = repository.toLowerCase() === UPSTREAM_REPOSITORY.toLowerCase();
   const defaultRef = ref === `refs/heads/${defaultBranch}`;
   const eligible = eventName === "pull_request" || eventName === "workflow_dispatch"
     || (eventName === "push" && defaultRef);
+  const fastDeployment = eventName === "workflow_dispatch" && defaultRef && skipFullTests === true;
   return {
-    fullTests: eligible && upstream,
+    fullTests: eligible && upstream && !fastDeployment,
     deploy: eligible && defaultRef && eventName !== "pull_request",
   };
 }
@@ -22,6 +23,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     eventName: process.env.RO_CI_EVENT_NAME ?? "",
     ref: process.env.RO_CI_REF ?? "",
     defaultBranch: process.env.RO_CI_DEFAULT_BRANCH ?? "main",
+    skipFullTests: process.env.RO_CI_SKIP_FULL_TESTS === "true",
   });
   if (process.env.GITHUB_OUTPUT) {
     appendFileSync(process.env.GITHUB_OUTPUT,
