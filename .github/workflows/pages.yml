@@ -10,7 +10,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'serve_local.py'
-  # No path filter: an upstream PR always receives its required Validate check.
+  # Keep Validate on every PR; documentation-only PRs skip the full game suite.
   pull_request:
   workflow_dispatch:
     inputs:
@@ -44,6 +44,8 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+          # Include both parents of the PR merge commit for complete file routing.
+          fetch-depth: 2
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
@@ -65,7 +67,7 @@ jobs:
         run: node --test tests/ci-policy.test.mjs
       - name: Run lightweight deployment checks
         run: python3 scripts/check-deployment.py
-      # Step-level skipping keeps Validate successful on downstream forks;
+      # Step-level skipping keeps Validate successful on docs-only PRs and forks;
       # deploy never depends on a skipped full-test job.
       - name: Run upstream full test suite
         if: steps.policy.outputs.full_tests == 'true'
