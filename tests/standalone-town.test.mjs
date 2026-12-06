@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createTownArea, sampleMotion, validateMotion, validateLook, cleanText } from "../ro-survivors-frontend-2026-12-02/standalone-town-protocol.js";
+import { terrainCameraBounds, cameraTargetForFootprint } from "../ro-survivors-frontend-2026-12-02/standalone-town-camera.js";
 
 const openArea = () => createTownArea({ w: 16, h: 16, mask: new Uint8Array(256).fill(1) }, 10,
   { x0: 2, y0: 2, x1: 14, y1: 14 }, { x: 4, y: 4 });
@@ -52,4 +53,25 @@ test("shipped town configuration contains a public browser key only", async () =
   assert.deepEqual(Object.keys(config).sort(), ["publishableKey", "room", "supabaseUrl"]);
   assert.match(config.publishableKey, /^sb_publishable_/);
   assert.match(config.supabaseUrl, /^https:\/\//);
+});
+
+test("camera bounds exclude untextured terrain rows without shrinking walking bounds", () => {
+  const cells = new Float32Array(20 * 20 * 8);
+  for (let y = 0; y < 20; y++) for (let x = 0; x < 20; x++) {
+    if (y < 2 || x >= 18) cells[(y * 20 + x) * 8] = NaN;
+  }
+  const bounds = { x0: 10, y0: 10, x1: 20, y1: 20 };
+  assert.deepEqual(terrainCameraBounds({ width: 20, height: 20, cells }, { bounds, cellSize: 5 }, 10), { x0: 10, y0: 30, x1: 170, y1: 190 });
+  assert.deepEqual(bounds, { x0: 10, y0: 10, x1: 20, y1: 20 });
+});
+
+test("camera stops following at the terrain edge and detects an oversized frustum", () => {
+  const terrain = { x0: 64, y0: 192, x1: 12000, y1: 12000 };
+  const x = 5000, y = 700;
+  const footprint = [{ x: x - 400, y: y - 1100 }, { x: x + 400, y: y - 1100 }, { x: x + 400, y: y + 600 }, { x: x - 400, y: y + 600 }];
+  const result = cameraTargetForFootprint(x, y, footprint, terrain);
+  assert.equal(result.fits, true);
+  assert.equal(result.y, 1292);
+  assert.equal(y, 700, "camera correction does not move the player");
+  assert.equal(cameraTargetForFootprint(0, 0, [{ x: -20000, y: -20000 }, { x: 20000, y: 20000 }], terrain).fits, false);
 });

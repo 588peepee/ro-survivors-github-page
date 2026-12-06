@@ -3,6 +3,7 @@ import {
   createTownArea, cleanText, sampleMotion, validateMotion,
 } from "./standalone-town-protocol.js";
 import { createTownNetwork } from "./standalone-town-network.js";
+import { installTownCameraGuard } from "./standalone-town-camera.js";
 
 export function prepareSouthGateMap(source, cellSize, tileSize) {
   const area = createTownArea(source.walk, cellSize);
@@ -108,8 +109,9 @@ function createUI(lobby, area, onExit, onRetry) {
   };
 }
 
-export function mountSouthGateTown({ lobby, area, name, look, jobs, equipment, encodeFacing, applyPeerPose, onExit, configLoader }) {
+export function mountSouthGateTown({ lobby, area, camera, tileSize, name, look, jobs, equipment, encodeFacing, applyPeerPose, onExit, configLoader }) {
   const id = crypto.randomUUID(), remote = new Map();
+  const restoreCamera = installTownCameraGuard(lobby, area, camera, tileSize);
   let disposed = false, network = null, bootGeneration = 0;
   let seq = 0, lastSentKey = "", lastSentAt = -Infinity, lastMoving = false;
   let previous = { x: lobby.player.x, y: lobby.player.y }, velocity = { x: 0, y: 0 };
@@ -262,6 +264,7 @@ export function mountSouthGateTown({ lobby, area, name, look, jobs, equipment, e
   lobby.destroy = () => {
     if (!disposed) {
       disposed = true; bootGeneration++;
+      restoreCamera();
       window.removeEventListener("blur", stop); document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("keydown", escape, true); window.removeEventListener("pagehide", pageHide); window.removeEventListener("pageshow", pageShow);
       window.removeEventListener("offline", offline); window.removeEventListener("online", online);

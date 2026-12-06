@@ -5545,7 +5545,7 @@ async function enterStandaloneSouthGate(characterId, onBack) {
     pc = characterId;
     document.body.classList.add("in-lobby");
     mountSouthGateTown({
-      lobby, area, name: character.name, look: Yf(character),
+      lobby, area, camera: ut, tileSize: dt, name: character.name, look: Yf(character),
       jobs: new Set([...Wt, ...za].map(job => job.id)),
       equipment: new Set(Object.keys(Ae).map(Number)),
       encodeFacing: player => Ev(player.facingX, player.facingY, player.sitting),
