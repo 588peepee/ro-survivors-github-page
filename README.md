@@ -84,6 +84,7 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 
 ```sh
 npm ci
+npm run check:light
 npm test
 npm run test:browser
 npm run test:tower
@@ -92,3 +93,18 @@ npm run test:tower
 瀏覽器驗證會開啟獨立的暫存瀏覽器與測試存檔，不讀取日常瀏覽器的進度。macOS 預設使用已安裝的 Google Chrome；其他環境可先執行 `npx playwright install chromium`，或用 `CHROME_PATH` 指定瀏覽器。驗證結果和桌面／手機畫面存於 `test-results/`。
 
 修改遊戲程式或新增前端模組後，發布前執行 `npm run precache`，同步更新離線預快取的檔案大小與版本。
+
+## 上游測試與下游部署
+
+完整測試集中由 `Unknown-ai-game/ro-survivors-github-page` 執行，規則放在 [scripts/ci-policy.mjs](scripts/ci-policy.mjs)，會隨程式碼一起被 fork 與同步。
+
+- **上游 PR**：`Validate` 自動執行輕量檢查、所有單元測試、一般遊戲與無盡之塔的瀏覽器測試；PR 不會部署。上游維護者可將 `Validate` 設為合併必要檢查。
+- **上游預設分支的遊戲、測試或 CI 相關檔案更新**：完整測試通過後，才部署 GitHub Pages。只更新 README 等站外文件時不重新部署。
+- **下游 Sync fork／更新預設分支**：同步包含上述相關檔案時，只執行輕量檢查，通過後部署自己的 Pages。不安裝測試套件或瀏覽器，也不重跑整套測試。
+- **手動完整測試**：在任何 fork 的 **Actions → Full test suite (manual) → Run workflow** 選擇分支執行；這個入口只測試，不部署。若只要手動部署，仍使用 **Deploy RO Survivors to GitHub Pages**。
+
+輕量流程會先驗證 CI 分流規則，再檢查必要檔案、JSON 格式、JavaScript 語法、本機資源與模組引用，以及離線預快取的檔案大小與版本是否一致。部署檔案檢查可直接執行 `python3 scripts/check-deployment.py`，不會修改遊戲檔案。
+
+自動完整測試是 `Validate` 中的條件式步驟。下游跳過此步驟後，`Validate` 仍正常成功，部署不會因為依賴一個被跳過的測試工作而被連帶跳過。任何實際檢查失敗都會停止該次部署。
+
+CI 使用 Node.js 24、Python 3.13 與鎖定版本的 Playwright Chromium；瀏覽器測試產物保留七天。若上游儲存庫改名或移轉，需同步更新 `UPSTREAM_REPOSITORY`。下游若另外修改程式，建議在部署前手動執行完整測試。

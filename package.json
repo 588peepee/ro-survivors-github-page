@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "check:light": "python3 scripts/check-deployment.py",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node tests/standalone-browser.mjs",
     "test:tower": "node tests/standalone-tower-browser.mjs",
