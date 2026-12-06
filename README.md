@@ -107,4 +107,4 @@ npm run test:tower
 
 自動完整測試是 `Validate` 中的條件式步驟。下游跳過此步驟後，`Validate` 仍正常成功，部署不會因為依賴一個被跳過的測試工作而被連帶跳過。任何實際檢查失敗都會停止該次部署。
 
-CI 使用 Node.js 24、Python 3.13 與鎖定版本的 Playwright Chromium；瀏覽器測試產物保留七天。若上游儲存庫改名或移轉，需同步更新 `UPSTREAM_REPOSITORY`。下游若另外修改程式，建議在部署前手動執行完整測試。
+完整測試固定使用 Ubuntu 24.04、Node.js 24、Python 3.13 與鎖定版本的 Playwright Chromium，避免 `ubuntu-latest` 升級到 Playwright 尚未支援的系統；瀏覽器測試產物保留七天。若上游儲存庫改名或移轉，需同步更新 `UPSTREAM_REPOSITORY`。下游若另外修改程式，建議在部署前手動執行完整測試。
