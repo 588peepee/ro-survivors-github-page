@@ -93,7 +93,7 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 
 ![GitHub fork 首頁檔案列表上方的 Sync fork 選單](docs/images/github-sync-fork.png)
 
-截圖來源：[GitHub 官方同步說明](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/syncing-a-fork)。如果同步時出現衝突，需先解決衝突；**Discard commits** 會捨棄自己的提交，請勿把它當成一般同步按鈕。
+操作方式可參考 [GitHub 官方同步說明](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/syncing-a-fork)。如果同步時出現衝突，需先解決衝突；**Discard commits** 會捨棄自己的提交，請勿把它當成一般同步按鈕。
 
 ### 自動同步（Auto Sync，選用）
 
