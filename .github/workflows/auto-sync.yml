@@ -1,0 +1,52 @@
+name: Auto Sync
+
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: auto-sync-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: >-
+      github.event.repository.fork == true &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    env:
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - name: Check out the fork
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.DEFAULT_BRANCH }}
+          fetch-depth: 0
+      - name: Fast-forward from upstream main
+        id: sync
+        shell: bash
+        run: |
+          git fetch --no-tags https://github.com/Unknown-ai-game/ro-survivors-github-page.git main
+          if [ "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" ]; then
+            echo '已是最新版本，不需同步或重新部署。'
+            exit 0
+          fi
+          if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then
+            echo 'fork 有自己的提交或歷史已分岔，請手動 Sync fork 並檢查修改。' >&2
+            exit 1
+          fi
+          git merge --ff-only FETCH_HEAD
+          git push origin "HEAD:refs/heads/$DEFAULT_BRANCH"
+          echo 'updated=true' >> "$GITHUB_OUTPUT"
+      - name: Run the existing Pages deployment
+        if: steps.sync.outputs.updated == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref "$DEFAULT_BRANCH"

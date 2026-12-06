@@ -59,6 +59,8 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 3. 在 **Branch** 選你的預設分支，通常是 `main`，再按彈出選單中的綠色 **Run workflow**。
 4. 點開新出現的執行紀錄，等 **deploy** 出現綠色勾勾。 [手動執行工作流程說明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
 
+![GitHub 儲存庫上方的 Actions 分頁](docs/images/github-actions-tab.png)
+
 ![GitHub Actions 工作流程頁面的 Run workflow 按鈕](https://github.com/user-attachments/assets/b7becc22-3672-4d46-9baa-934d7260cc50)
 
 ### 4. 開啟自己的遊戲網址
@@ -78,70 +80,48 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 
 [Fork 說明](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/fork-a-repo)
 
-## 修改後驗證
+## 同步上游更新
 
-安裝 Node.js 與 Python 3 後，可執行：
+同步會把上游專案的新程式碼更新到你的 fork；部署則把你 fork 裡的遊戲發布到 GitHub Pages。可以手動 Sync fork 更新，或讓 Auto Sync 定時同步。
 
-```sh
-npm ci
-npm run check:light
-npm test
-npm run test:browser
-npm run test:tower
-```
+### 手動同步（Sync fork）
 
-瀏覽器驗證會開啟獨立的暫存瀏覽器與測試存檔，不讀取日常瀏覽器的進度。macOS 預設使用已安裝的 Google Chrome；其他環境可先執行 `npx playwright install chromium`，或用 `CHROME_PATH` 指定瀏覽器。驗證結果和桌面／手機畫面存於 `test-results/`。
+1. 開啟**自己的 fork**，回到 **Code** 分頁，確認選的是預設分支，通常是 `main`。
+2. 在檔案列表上方按 **Sync fork**，查看上游有哪些新提交。
+3. 按 **Update branch**，把上游更新合併到自己的分支。若顯示 **This branch is not behind the upstream**，表示目前已是最新版本。
+4. 若更新包含遊戲程式或部署相關檔案，到 **Actions → Deploy RO Survivors to GitHub Pages** 查看進度，等 **deploy** 出現綠色勾勾後再開啟遊戲。只同步 README 等文件時，不會重新部署。
 
-全樹可達性回歸測試另外使用鎖定版本的 Z3 求解器與 Playwright Chromium：
+![GitHub fork 首頁檔案列表上方的 Sync fork 選單](docs/images/github-sync-fork.png)
 
-```sh
-python3 -m venv /tmp/ro-survivors-test-venv
-/tmp/ro-survivors-test-venv/bin/python -m pip install -r tests/requirements.txt
-npx playwright install chromium
-RO_TEST_PYTHON=/tmp/ro-survivors-test-venv/bin/python npm run test:talents
-```
+操作方式可參考 [GitHub 官方同步說明](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/syncing-a-fork)。如果同步時出現衝突，需先解決衝突；**Discard commits** 會捨棄自己的提交，請勿把它當成一般同步按鈕。
 
-此命令會先跑模型的回歸測試，再從當前遊戲模組重新讀取全部天賦，枚舉二選一路徑，為每個允許天賦尋找 50 點內可點滿的配置，並使用原遊戲加點、存檔驗證與正規化函式逐點重播。目前涵蓋 23 個職業、69 棵樹、1,494 個天賦、195 種路徑組合及 3,300 個可達性案例；新加入的內容會自動納入掃描。舊的 5／20 點卡點也有 16 組反向驗證。
+### 自動同步（Auto Sync）
 
-測試不沿用先前快照，也不把單一貪婪配置花光 50 點當成其他天賦不可達。遺漏案例、求解逾時、無法實際加點或讀檔後被撤回都會失敗。若未來加入跨樹前置關係，必須先擴充模型；有意刪除內容時也需檢視目前的最低覆蓋數。資料快照、候選配置與驗證結果會保存在 `test-results/talent-reachability/`。
+**工作流程啟用後就會自動同步**，不需設定變數、Secret 或個人 Token。
 
-修改遊戲程式或新增前端模組後，發布前執行 `npm run precache`，同步更新離線預快取的檔案大小與版本。
+**新 fork 第一次需要啟用 Auto Sync 的原因**：GitHub 為了避免每份 fork 都自動執行原專案的排程、產生不必要的運算，會預設停用新 fork 的排程工作流程。因此，fork 時雖然會複製 Auto Sync 的檔案，仍需先在自己的 fork 啟用，排程才會開始執行。這是 GitHub 的平台規則，專案沒有另外加設定開關。[GitHub 官方規則](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
 
-## 自訂改版公告
+啟用後，每 6 小時檢查一次上游 `Unknown-ai-game/ro-survivors-github-page` 的最新 `main`，有新提交才同步並執行自己的 Pages 部署；沒有更新就跳過。排程可能延遲。**自動同步不等待上游測試或發布結果**，自己的 Pages 仍會先通過既有輕量檢查才部署。
 
-每次準備改版時，更新遊戲目錄中的 [release.json](ro-survivors-frontend-2026-12-02/release.json)：
+**首次啟用步驟**：
 
-```json
-{
-  "version": "v1.0.0",
-  "changes": [
-    "修正騎士騎兵與十字軍首棵天賦樹的解鎖門檻。",
-    "新增自訂版本資訊，改版公告使用中文更新內容。"
-  ]
-}
-```
+1. 先完成前面的 GitHub Pages 設定與第一次部署。舊 fork 請先手動 **Sync fork → Update branch**，取得 Auto Sync 工作流程。
+2. 在**自己的 fork** 點上方的 **Actions**。若整個 Actions 頁面提示工作流程尚未啟用，先按畫面上的啟用按鈕。
+3. 在左側工作流程列表點 **Auto Sync**。若右側顯示停用提示，按 **Enable workflow**；如果沒有停用提示，這一步可略過。
+4. 想立即檢查更新時，按 **Run workflow**，在 **Branch** 選預設分支（通常是 `main`），再按彈出選單中的 **Run workflow**。也可以等待下一次排程，不一定要手動執行。
+5. 若有同步更新，到 **Actions → Deploy RO Survivors to GitHub Pages** 確認 **deploy** 出現綠色勾勾。若 Auto Sync 顯示「已是最新版本，不需同步或重新部署」，本次沒有另外部署是正常的。
 
-1. 將 `version` 改成這次的自訂版本號，例如下一版使用 `v1.0.1`。
-2. 將 `changes` 換成本次實際更新的繁體中文摘要，每一項是一個非空白字串。
-3. 將更新合併到 `Unknown-ai-game/ro-survivors-github-page` 的 `main` 分支。測試與 GitHub Pages 部署成功後，RO Bot 會在正常情況下五分鐘內把版本號、中文更新內容與遊戲連結發到 Discord 的 `#版本更新`。
+完成啟用後，Auto Sync 就會每 6 小時自動檢查，無需每次再按 **Enable workflow** 或 **Run workflow**。
 
-Bot 會讀取**實際部署提交**中的這份檔案。公告版本會附上短提交碼，例如 `v1.0.0-abc1234`；遊戲網址、完整變更與部署紀錄連結由 Bot 補入。同一提交重新部署不會重複公告。
+![在 Actions 左側選擇 Auto Sync](docs/images/github-enable-workflow.png)
 
-`version` 最多 80 個字元，`changes` 需有 1–30 項，整份檔案不超過 12,000 bytes。改版時請同步更新版號與摘要；若檔案未變，Bot 會保留版號並改用新提交的摘要。社群 Bot 追蹤的是上述主專案的部署。
+在 **Actions** 左側選擇 **Auto Sync**。[啟用工作流程說明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
 
-## 上游測試與下游部署
+**停止自動同步**：到 **Actions → Auto Sync → ⋯ → Disable workflow** 即可。已經啟動的流程需另外到 Actions 取消。手動 Sync fork 與手動部署仍可使用。
 
-完整測試集中由 `Unknown-ai-game/ro-survivors-github-page` 執行，規則放在 [scripts/ci-policy.mjs](scripts/ci-policy.mjs)，會隨程式碼一起被 fork 與同步。
+**需要手動處理的情況**：
 
-- **上游 PR**：`Validate` 自動執行輕量檢查、所有單元測試、全樹可達性回歸測試、一般遊戲與無盡之塔的瀏覽器測試；PR 不會部署。上游維護者可將 `Validate` 設為合併必要檢查。
-- **上游預設分支的遊戲、測試或 CI 相關檔案更新**：完整測試通過後，才部署 GitHub Pages。只更新 README 等站外文件時不重新部署。
-- **下游 Sync fork／更新預設分支**：同步包含上述相關檔案時，只執行輕量檢查，通過後部署自己的 Pages。不安裝測試套件或瀏覽器，也不重跑整套測試。
-- **手動完整測試**：在任何 fork 的 **Actions → Full test suite (manual) → Run workflow** 選擇分支執行；這個入口只測試，不部署。若只要手動部署，仍使用 **Deploy RO Survivors to GitHub Pages**。
-
-全樹可達性測試與求解器安裝都位於共用的完整測試 action，僅上游自動全測及手動全測會執行。下游 Sync fork 的自動流程仍只跑輕量檢查與部署，不安裝 Z3 或瀏覽器。
-
-輕量流程會先驗證 CI 分流規則，再檢查必要檔案、JSON 格式、JavaScript 語法、本機資源與模組引用，以及離線預快取的檔案大小與版本是否一致。部署檔案檢查可直接執行 `python3 scripts/check-deployment.py`，不會修改遊戲檔案。
-
-自動完整測試是 `Validate` 中的條件式步驟。下游跳過此步驟後，`Validate` 仍正常成功，部署不會因為依賴一個被跳過的測試工作而被連帶跳過。任何實際檢查失敗都會停止該次部署。
-
-完整測試固定使用 Ubuntu 24.04、Node.js 24、Python 3.13 與鎖定版本的 Playwright Chromium，避免 `ubuntu-latest` 升級到 Playwright 尚未支援的系統；瀏覽器測試產物保留七天。若上游儲存庫改名或移轉，需同步更新 `UPSTREAM_REPOSITORY`。下游若另外修改程式，建議在部署前手動執行完整測試。
+- **fork 有自己的提交或歷史已分岔**：Auto Sync 只做快轉更新，不會自動合併、強制推送或刪除自己的提交。請手動同步並檢查客製修改。
+- **上游更新涉及 workflow 權限，或分支保護阻止更新**：流程會停止並保留原分支；請先手動 Sync fork 或依儲存庫規則處理，不需要為了同步而放寬保護或提供個人 Token。
+- **同步成功，但部署未啟動或失敗**：到 **Actions → Deploy RO Survivors to GitHub Pages → Run workflow**，選預設分支手動重新部署。Auto Sync 不會追蹤或重試部署；沒有新提交時也不會再次部署。
+- **長期沒有自動執行**：公開儲存庫連續 60 天沒有活動時，GitHub 會停用排程；到 **Actions → Auto Sync → Enable workflow** 重新啟用。[GitHub 排程停用規則](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
