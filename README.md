@@ -113,9 +113,9 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 
 完成啟用後，Auto Sync 就會每 6 小時自動檢查，無需每次再按 **Enable workflow** 或 **Run workflow**。
 
-![GitHub Actions 左側選擇停用中的工作流程；此處請選 Auto Sync](docs/images/github-enable-workflow.png)
+![在 Actions 左側選擇 Auto Sync](docs/images/github-enable-workflow.png)
 
-此圖為 GitHub 官方介面示意，實際工作流程名稱請選 **Auto Sync**。[啟用工作流程說明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
+在 **Actions** 左側選擇 **Auto Sync**。[啟用工作流程說明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
 
 **停止自動同步**：到 **Actions → Auto Sync → ⋯ → Disable workflow** 即可。已經啟動的流程需另外到 Actions 取消。手動 Sync fork 與手動部署仍可使用。
 
