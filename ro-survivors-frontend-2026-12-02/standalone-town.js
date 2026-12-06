@@ -33,7 +33,6 @@ function createUI(lobby, area, onExit, onRetry) {
       <div class="town-minimap-image"><img src="assets/maps/prt_fild08/minimap.png" alt="普隆德拉南門地圖" draggable="false"><span class="town-map-bounds"></span><i class="town-map-self"></i></div>
       <span id="town-coordinates" class="town-coordinates"></span>
     </aside>
-    <svg class="town-boundary" aria-hidden="true"><path class="town-boundary-shadow"></path><path class="town-boundary-line"></path></svg>
     <section class="town-chat ro-window" aria-label="南門聊天室">
       <div class="ro-title town-chat-title"><span>廣場聊天</span><button type="button" id="town-chat-toggle" aria-expanded="true" aria-controls="town-chat-log">收合紀錄</button></div>
       <div id="town-chat-log" role="log" aria-live="polite" aria-relevant="additions" aria-label="聊天紀錄"></div>
@@ -47,7 +46,7 @@ function createUI(lobby, area, onExit, onRetry) {
   document.getElementById("lobby-ui").append(root);
   const $ = selector => root.querySelector(selector);
   const input = $("#town-chat-input"), send = $("#town-chat-send"), log = $("#town-chat-log");
-  let connected = false, sending = false, composing = false, lastPath = "";
+  let connected = false, sending = false, composing = false;
   const refresh = () => { input.disabled = !connected; send.disabled = !connected || sending || !cleanText(input.value); };
   $("#town-exit").addEventListener("click", onExit);
   $("#town-retry").addEventListener("click", onRetry);
@@ -104,12 +103,6 @@ function createUI(lobby, area, onExit, onRetry) {
       const coordinates = `${Math.floor(x / area.cellSize)}, ${area.h - 1 - Math.floor(y / area.cellSize)}`;
       $("#town-coordinates").textContent = coordinates;
       root.dataset.x = String(Math.round(x)); root.dataset.y = String(Math.round(y));
-      const b = area.bounds, s = area.cellSize;
-      const points = [[b.x0 * s, b.y0 * s], [b.x1 * s, b.y0 * s], [b.x1 * s, b.y1 * s], [b.x0 * s, b.y1 * s]].map(([px, py]) => lobby.world3d.project(px, py));
-      if (points.every(p => Number.isFinite(p.x) && Number.isFinite(p.y))) {
-        const path = points.map((p, index) => `${index ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ") + " Z";
-        if (path !== lastPath) { for (const line of root.querySelectorAll(".town-boundary path")) line.setAttribute("d", path); lastPath = path; }
-      }
     },
     destroy() { viewport?.removeEventListener("resize", resize); viewport?.removeEventListener("scroll", resize); root.remove(); },
   };
