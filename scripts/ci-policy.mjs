@@ -30,15 +30,16 @@ export function pullRequestFiles(cwd = process.cwd()) {
 export function ciPolicy({ repository, eventName, ref, defaultBranch = "main", skipFullTests = false, changedFiles = null, gameChanged = null }) {
   const upstream = repository.toLowerCase() === UPSTREAM_REPOSITORY.toLowerCase();
   const defaultRef = ref === `refs/heads/${defaultBranch}`;
+  const publicationRef = upstream ? defaultRef : ref === "refs/heads/published";
   const eligible = eventName === "pull_request" || eventName === "workflow_dispatch"
-    || (eventName === "push" && defaultRef);
+    || (eventName === "push" && (defaultRef || publicationRef));
   const fastDeployment = eventName === "workflow_dispatch" && defaultRef && skipFullTests === true;
   const documentationPR = eventName === "pull_request" && Array.isArray(changedFiles)
     && changedFiles.length > 0 && changedFiles.every(isDocumentationPath);
   return {
     fullTests: eligible && upstream && !fastDeployment && !documentationPR
       && (eventName === "pull_request" || gameChanged !== false),
-    deploy: eligible && defaultRef && eventName !== "pull_request" && gameChanged === true
+    deploy: eligible && publicationRef && eventName !== "pull_request" && gameChanged === true
       && (!upstream || eventName === "workflow_dispatch"),
   };
 }

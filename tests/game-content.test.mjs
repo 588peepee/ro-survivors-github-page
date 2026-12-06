@@ -58,6 +58,11 @@ test("the successful baseline can be on a later page of deployment history",asyn
   assert.equal((await lastSuccessfulDeployment(get,repository,"main")).sha,a);
 });
 
+test("a fork can compare its published branch against a previous main deployment",async()=>{
+  const get=async path=>path.includes("/deployments?")?[deployment(2,a,{ref:"main"})]:[{state:"success"}];
+  assert.equal((await lastSuccessfulDeployment(get,repository,null)).sha,a);
+});
+
 function publishedTreeGet(entries,extra={}){
   return async path=>{
     if(path.includes("/deployments?"))return [deployment(1)];

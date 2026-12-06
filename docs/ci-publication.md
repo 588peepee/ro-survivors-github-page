@@ -2,34 +2,30 @@
 
 ## 主專案：自動檢查、手動發布
 
-主專案的 Push／PR 只檢查，不部署，也不更新 `published`。文件 PR 保留輕量檢查，其他 PR 保留完整測試。
+主專案的 Push／PR 只檢查，不部署或推進 `published`。維護者在 **Actions → Deploy RO Survivors to GitHub Pages → Run workflow** 選預設分支，才允許發布。
 
-維護者在 **Actions → Deploy RO Survivors to GitHub Pages → Run workflow** 選預設分支執行，才允許發布。會先與上一次成功的 Pages 部署比較遊戲發布檔案；排除 `backup-info/`，相同內容不重新部署或發 Bot 公告。新的遊戲內容須先成功部署，才會將這筆已驗證提交發布到 `published` 分支。失敗或取消的部署不會推進正式版本。
+流程會比較實際遊戲發布檔案與上一次成功 Pages 部署。新的遊戲內容須先通過檢查並成功上線，才推進 `published`；失敗或取消的部署不會推進正式版本。相同遊戲內容不重發 Pages 或 Bot 公告，但手動發布可更新已在線上之遊戲所配套的 CI／文件。
 
-只更新 CI／文件時，也可按同一個手動入口發布維護更新：流程會確認遊戲內容與成功部署完全相同，再推進 `published`，不重發 Pages，因此不增加遊戲更新公告。第一次啟用本機制也使用這個入口。發布指標只允許快速前進，不會強制覆寫；若指標更新失敗，可重跑手動流程，無須重發相同遊戲。
+`skip_full_tests` 只省略完整遊戲測試，仍須通過輕量檢查與內容確認。正式版本只允許快速前進；推送與手動執行共用佇列。
 
-`skip_full_tests` 只省略完整測試，仍須通過輕量檢查、內容比較與正式版本確認。推送和手動執行共用佇列，避免並行發布。只有推進正式版本的獨立工作有寫入分支的權限；一般檢查仍為唯讀。
+## 下游：照常 Fork main，Auto Sync 管理 published
 
-## 下游：只同步正式版本、自動部署
+使用者保留 `main` 作預設分支。新版 Auto Sync 只抓上游 `published`，自行建立／快速前進更新自己儲存庫的 `published`；不切換 checkout，也不推送或覆寫 `main`，所以 main 的客製提交不會阻擋正式版同步。
 
-新版 Auto Sync 每六小時讀取上游的 `published`，不追蹤 `main`。有更新時只做快速前進同步，然後自動啟動自己的 Pages workflow；有遊戲內容差異才部署，相同內容只檢查。找不到正式版本、網路錯誤或分支分岔都不會改抓 `main`，也不會強制覆寫 fork。
+同步有更新時，自動執行 `published` 上的 Pages workflow。下游只有 `published` 可以部署，main 的 Push／手動執行只檢查。內容比較會辨識舊的 main 部署紀錄，避免同一份遊戲因為改分支而重發。
 
-排程同步預設分支；手動 Auto Sync 則同步畫面所選的分支，方便先在獨立分支驗證。非預設分支會自動執行 Pages 檢查，但不部署正式網站。
+從預設分支手動重跑 Auto Sync，也會補跑 Pages 檢查，讓先前部署失敗的使用者用同一個按鈕重試；內容未變時仍不部署。排程沒有新版本時則略過後續流程。
 
-新 fork 請複製所有分支，將自己的預設分支設成 `published`，再啟用 GitHub Pages 與 Auto Sync，避免首次使用尚未發布的 `main`。有客製需求者可保留自己的開發分支；同步分岔時需自行檢查與整合。
+找不到上游正式版本時會略過，不會改抓 main。自己的 published 若已分岔或超前上游，流程停止並保留原分支，不強制覆寫。
 
-## 舊 fork 移轉
+排程從預設分支執行；從非預設分支手動執行是驗證模式，只管理 `codex/published-validation`，並自動跑 Pages 檢查，不部署正式網站。
 
-上游無法直接更改其他人的 workflow。舊 Auto Sync 仍會抓 `main`，需要先更新一次。
+## 首次設定與舊 fork
 
-若要保留原本的 `main` 和客製修改，可在自己儲存庫的本機 checkout 建立獨立的正式版本分支（若已有同名分支，請先檢查，勿強制覆寫）：
+新 fork 保留 **Copy the main branch only**，不改預設分支。設定 Pages 為 GitHub Actions 後，啟用並執行一次 Auto Sync 即可建立正式版分支與啟動部署。舊 fork 需更新新版 workflow 一次；一般情況使用 **Sync fork → Update branch**。有客製衝突時先整合工作流程，不丟棄自己的修改。
 
-```sh
-git fetch https://github.com/Unknown-ai-game/ro-survivors-github-page.git refs/heads/published
-git switch -c published FETCH_HEAD
-git push -u origin published
-```
+GitHub Pages 的 github-pages 環境若只允許 main，需由儲存庫管理員一次加入 published 的部署許可，保留其他審核／保護規則。這不需要修改預設分支；內建 GITHUB_TOKEN 沒有 Administration 權限，不能替其他人的 fork 修改這個管理設定。
 
-接著在自己的 GitHub **Settings → General → Default branch** 選 `published`，啟用這個分支中的 Auto Sync，再執行一次。原本的 `main` 保留，不會被以上指令刪除或覆寫。
+## 維護正式版的同步工具
 
-如果既有 `main` 可快速前進到上游 `published`，也可同步正式版本並保留 `main` 作為自己的預設分支。不能快速前進時，Auto Sync 會停止；請不要用強制推送掩蓋客製修改或未發布版本的差異。GitHub 原生 Sync fork 若選到上游 `main`，仍可能取得開發中的內容，正式版本同步請使用 Auto Sync。
+若 main 已包含未發布遊戲，可把純 CI／文件更新先合併到 published，再合回 main。對 published 的維護 PR 會比對目前已上線遊戲，遊戲內容不一致就失敗；這不是提早發布開發版的入口。維護分支須合回 main，讓下次手動發布能快速前進，避免分支分岔。
