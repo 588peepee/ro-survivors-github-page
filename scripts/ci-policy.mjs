@@ -1,18 +1,42 @@
 import { appendFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 
 // Keep this with the shared project, so downstream forks need no configuration.
 export const UPSTREAM_REPOSITORY = "Unknown-ai-game/ro-survivors-github-page";
 
-export function ciPolicy({ repository, eventName, ref, defaultBranch = "main", skipFullTests = false }) {
+function isDocumentationPath(path) {
+  if (typeof path !== "string" || path.split("/").some(part => !part || part === "." || part === "..")) return false;
+  return /^[^/]+\.md$/i.test(path)
+    || /^(?:README|LICENSE|LICENCE)(?:\.(?:rst|txt))?$/i.test(path)
+    || /^docs\/.+\.(?:md|mdx|rst|txt|adoc|png|jpe?g|gif|svg|webp|avif|pdf)$/is.test(path);
+}
+
+// PR checkout is GitHub's synthetic merge commit. Its first parent is the base,
+// so the diff includes the entire PR, not just the head's most recent commit.
+export function pullRequestFiles(cwd = process.cwd()) {
+  try {
+    execFileSync("git", ["rev-parse", "--verify", "HEAD^2"], { cwd, stdio: "pipe" });
+    return execFileSync("git", ["diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD"], {
+      cwd, encoding: "utf8", stdio: "pipe",
+    }).split("\0").filter(Boolean);
+  } catch {
+    console.warn("PR file comparison unavailable; keeping full tests enabled.");
+    return null;
+  }
+}
+
+export function ciPolicy({ repository, eventName, ref, defaultBranch = "main", skipFullTests = false, changedFiles = null }) {
   const upstream = repository.toLowerCase() === UPSTREAM_REPOSITORY.toLowerCase();
   const defaultRef = ref === `refs/heads/${defaultBranch}`;
   const eligible = eventName === "pull_request" || eventName === "workflow_dispatch"
     || (eventName === "push" && defaultRef);
   const fastDeployment = eventName === "workflow_dispatch" && defaultRef && skipFullTests === true;
+  const documentationPR = eventName === "pull_request" && Array.isArray(changedFiles)
+    && changedFiles.length > 0 && changedFiles.every(isDocumentationPath);
   return {
-    fullTests: eligible && upstream && !fastDeployment,
+    fullTests: eligible && upstream && !fastDeployment && !documentationPR,
     deploy: eligible && defaultRef && eventName !== "pull_request",
   };
 }
@@ -24,6 +48,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     ref: process.env.RO_CI_REF ?? "",
     defaultBranch: process.env.RO_CI_DEFAULT_BRANCH ?? "main",
     skipFullTests: process.env.RO_CI_SKIP_FULL_TESTS === "true",
+    changedFiles: process.env.RO_CI_EVENT_NAME === "pull_request" ? pullRequestFiles() : null,
   });
   if (process.env.GITHUB_OUTPUT) {
     appendFileSync(process.env.GITHUB_OUTPUT,
