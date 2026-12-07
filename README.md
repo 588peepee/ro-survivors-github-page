@@ -70,39 +70,61 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 
 ## Fork 後發布自己的網頁版
 
-照常 Fork `main`，不需要開終端機、建立分支或修改預設分支。Auto Sync 會替你建立並更新 `published` 正式版分支，網站只部署這個分支；你自己的 `main` 和客製修改保留。
+用 GitHub 網頁介面就能完成。先 Fork 一份，再設定 GitHub Pages，並執行一次 Auto Sync。以下步驟都在**你自己的 fork** 操作。
 
 ### 1. 建立自己的 fork
 
-在右上角按 **Fork**，選自己的帳號與儲存庫名稱，保留 **Copy the main branch only**，再按 **Create fork**。
+1. 在右上角按 **Fork**。在 **Owner** 選自己的帳號，**Repository name** 可保留原名或改名。
+2. 保留 **Copy the main branch only**，再按 **Create fork**。
 
 ![GitHub 儲存庫右上角的 Fork 按鈕](https://docs.github.com/assets/cb-34352/images/help/repository/fork-button.png)
 
 ### 2. 設定 GitHub Pages
 
-1. 在自己的 fork 到 **Settings → Pages**，將 **Build and deployment → Source** 設成 **GitHub Actions**。
-2. 到 **Settings → Environments → github-pages**。若 **Deployment branches and tags** 只允許 `main`，加入允許部署的分支 `published`；保留其他保護規則，不必改預設分支。若沒有分支限制，這步可略過。
+1. 在你的 fork 上方按 **Settings**，再從左側選單點 **Pages**。
+2. 在 **Build and deployment** 底下打開 **Source** 選單，選 **GitHub Actions**。
 
 ![GitHub 儲存庫上方的 Settings 分頁](https://github.com/user-attachments/assets/d8148cc3-a834-4b39-905b-039ae3b50829)
 
-### 3. 啟用 Auto Sync 並開始第一次部署
+### 3. 執行第一次部署
 
-1. 到自己的 fork 的 **Actions**，若提示工作流程未啟用，先按啟用。
-2. 左側選 **Auto Sync**，若有停用提示，按 **Enable workflow**。
-3. 按 **Run workflow**，保留預設分支 `main`，再按彈出選單中的 **Run workflow**。
-4. Auto Sync 會自行建立 `published`，並啟動 **Deploy RO Survivors to GitHub Pages**。等其中的 **deploy** 成功後，到 **Settings → Pages → Visit site** 開啟網站。
+在你的 fork 上方按 **Actions**。如果 GitHub 提示工作流程尚未啟用，先按畫面上的啟用按鈕。
+
+![GitHub 儲存庫上方的 Actions 分頁](docs/images/github-actions-tab.png)
+
+1. 左側選 **Auto Sync**。若有停用提示，先按 **Enable workflow**。
+2. 按 **Run workflow**，在 **Branch** 保留 `main`，再按選單中的 **Run workflow**。
+3. 完成後會接著啟動 **Deploy RO Survivors to GitHub Pages**。到 Actions 點開這個流程，等 **deploy** 出現綠色勾勾。
 
 ![在 Actions 左側選擇 Auto Sync](docs/images/github-enable-workflow.png)
 
-第一次啟用需要手動操作，是因為 GitHub 預設停用新 fork 的排程工作流程；啟用後每六小時會自動檢查，不必每次再按按鈕。[GitHub 工作流程啟用說明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
+### 4. 開啟自己的遊戲網址
+
+部署成功後，回到 **Settings → Pages**，按 **Visit site** 就能開始玩。
+
+如果保留原本的儲存庫名稱，網址會是 `https://你的帳號.github.io/ro-survivors-github-page/`；改名後，網址最後一段會使用新的儲存庫名稱。
+
+![GitHub Pages 發布成功後的網站網址和 Visit site 按鈕](https://github.com/user-attachments/assets/61e44a0a-001b-435a-8226-959319f3d812)
+
+### 之後如何更新？
+
+Auto Sync 啟用後，每六小時會自動檢查並發布新的正式版本。想立即更新時，到 **Actions → Auto Sync → Run workflow**，保留 `main` 執行即可。
+
+<details>
+<summary>已經有舊 fork？先更新一次同步工具</summary>
+
+在自己的 fork 回到 **Code**，按 **Sync fork → Update branch**，再照上面的第 3 步執行 Auto Sync。
+
+![GitHub fork 首頁檔案列表上方的 Sync fork 選單](docs/images/github-sync-fork.png)
+
+如果有自己的修改而發生衝突，請先處理衝突；不要用 **Discard commits** 捨棄修改。詳細處理方式見[發布與同步說明](docs/ci-publication.md)。
+
+</details>
 
 ### 問題排除
 
-- **首次部署沒有啟動**：確認 Auto Sync 已啟用，並從預設分支 `main` 執行。從其他分支執行屬於驗證模式，只建立 `codex/published-validation` 並跑檢查，不部署正式網站。
-- **分支不允許部署**：在 **Settings → Environments → github-pages** 允許 `published`；workflow 的內建權杖無權替你更改這項管理設定。
-- **部署顯示 Skipped**：若日誌寫出遊戲內容未變，網站已是相同內容，不需要重發。手動執行 Pages workflow 時，正式網站請選 `published`，選 `main` 只會檢查。
-- **部署失敗後要重試**：修正設定後，再按一次 **Auto Sync → Run workflow**，保留 `main`。手動執行會補跑 Pages 檢查，不必自己選正式版分支；相同遊戲仍不會重發。
-- **網站暫時顯示 404**：部署成功後等幾分鐘，再從 **Settings → Pages → Visit site** 開啟。
-- **停止自動同步**：到 **Actions → Auto Sync → ⋯ → Disable workflow**。已啟動的流程需另行取消。
+- **找不到 Run workflow**：確認 Actions 已啟用，並在左側選擇 **Auto Sync**。
+- **部署失敗**：點開失敗紀錄查看原因；修正後，再執行一次 **Auto Sync → Run workflow**。若訊息指出 `published` 分支不允許部署，依[分支設定說明](docs/ci-publication.md#部署分支不允許發布)處理。
+- **網站暫時顯示 404**：確認 deploy 已成功，等幾分鐘後再從 **Settings → Pages → Visit site** 開啟。
 
-[GitHub Fork 說明](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/fork-a-repo)
+其他情況見[發布與同步說明](docs/ci-publication.md)。

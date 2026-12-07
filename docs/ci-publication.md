@@ -26,6 +26,30 @@
 
 GitHub Pages 的 github-pages 環境若只允許 main，需由儲存庫管理員一次加入 published 的部署許可，保留其他審核／保護規則。這不需要修改預設分支；內建 GITHUB_TOKEN 沒有 Administration 權限，不能替其他人的 fork 修改這個管理設定。
 
+## 部署與同步問題排除
+
+### 首次部署沒有啟動
+
+確認自己的 fork 已啟用 Actions，並在 **Actions → Auto Sync → Run workflow** 從預設分支 `main` 執行。從其他分支執行是驗證模式，不會部署正式網站。
+
+GitHub 預設停用新 fork 的排程工作流程，因此第一次需要手動啟用 Auto Sync；啟用後每六小時會自動檢查，排程可能延遲。[GitHub 工作流程啟用說明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
+
+### 部署分支不允許發布
+
+在自己的 fork 到 **Settings → Environments → github-pages**，檢查 **Deployment branches and tags**。若只允許 `main`，加入允許部署的分支 `published`，並保留其他審核與保護規則。若沒有分支限制，無需調整。
+
+這項設定需要儲存庫管理員操作；workflow 的內建權杖無權代為更改。完成後，再執行一次 **Auto Sync → Run workflow**，保留 `main` 即可重試。
+
+### 部署顯示 Skipped 或失敗後要重試
+
+若日誌寫出遊戲內容未變，表示網站已是相同內容，不需要重新部署。若先前部署失敗，修正原因後從預設分支重跑 Auto Sync，會補跑 Pages 檢查與必要的部署。
+
+需要直接手動執行下游的 **Deploy RO Survivors to GitHub Pages** 時，分支選 `published`；在下游選 `main` 只會檢查。主專案的手動發布仍選 `main`。
+
+### 停止自動同步
+
+到 **Actions → Auto Sync → ⋯ → Disable workflow**。已啟動的流程需另行取消。
+
 ## 維護正式版的同步工具
 
 若 main 已包含未發布遊戲，可把純 CI／文件更新先合併到 published，再合回 main。對 published 的維護 PR 會比對目前已上線遊戲，遊戲內容不一致就失敗；這不是提早發布開發版的入口。維護分支須合回 main，讓下次手動發布能快速前進，避免分支分岔。
