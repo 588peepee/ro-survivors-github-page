@@ -32,6 +32,9 @@ def main():
     original = json.loads(base64.b64decode(match[1]))
     paths = [entry[0] for entry in original]
     for name in (
+        'standalone-news.js',
+        'standalone-splash.css',
+        'release.json',
         'standalone-jeweler.js',
         'standalone-content.js',
         'standalone-content.css',
