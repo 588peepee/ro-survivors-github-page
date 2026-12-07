@@ -14,13 +14,17 @@
     "build:realtime": "node scripts/build-realtime-client.mjs",
     "test:talents": "node tests/talent-reachability.mjs",
     "test:tower": "node tests/standalone-tower-browser.mjs",
-    "precache": "python3 scripts/update-precache.py"
+    "precache": "python3 scripts/update-precache.py",
+    "start:rooms": "node services/town-rooms/server.mjs",
+    "test:rooms": "node --test tests/standalone-town-rooms.test.mjs && node tests/standalone-town-rooms-browser.mjs",
+    "test:rooms:load": "node tests/standalone-town-rooms-load.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
     "playwright": "1.57.0"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.120.0"
+    "@supabase/supabase-js": "^2.120.0",
+    "ws": "8.23.1"
   }
 }
