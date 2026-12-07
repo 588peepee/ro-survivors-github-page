@@ -30,9 +30,9 @@ try{
   for(const messages of received)messages.length=0;
   const password='test-'+crypto.randomUUID().slice(0,12),privateStart=performance.now();
   await clients[0].create({title:'私房容量檢查',limit:20,password});const id=clients[0].current.id;
+  if(count>20)await assert.rejects(clients.at(-1).join(id,'incorrect-password'),{code:'wrong_password'});
   await Promise.all(clients.slice(1,20).map(c=>c.join(id,password)));
   report.privateAdmissionMs=Math.round(performance.now()-privateStart);
-  if(count>20)await assert.rejects(clients.at(-1).join(id,'incorrect-password'),{code:'wrong_password'});
   await clients[0].send('private-capacity-check');await until(()=>received.slice(0,20).every(m=>m.length===1),'private delivery');
   assert.ok(received.slice(20).every(m=>m.length===0));report.privateRoomIsolated=true;
   report.seconds=Math.round((performance.now()-started)/100)/10;report.ok=true;
