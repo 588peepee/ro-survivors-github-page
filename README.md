@@ -1,8 +1,9 @@
 # RO Survivors github page 網頁版
 
 RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選擇職業、迎戰一波波怪物，並在升級時挑選技能。這個版本可直接在瀏覽器用訪客模式單機遊玩，免安裝、免註冊。
+此版本主打每個人可自架網站，存檔可自由匯入匯出帶著走，不怕關服。
 
-**[開始遊戲（原專案網頁版）](https://ro.philforge.com/) （展示用，請玩自己的 github page，避免爆流量）**
+**[開始遊戲（原專案網頁版）](https://ro.philforge.com/)**
 
 **[加入 Discord 討論區](https://discord.com/invite/gnExqbfnj)**
 
@@ -54,7 +55,7 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 
 要備份或轉移進度，請在角色選擇畫面按「匯出存檔」，預覽角色與裝備後再按「下載 JSON」。選擇「匯入存檔」後可先預覽，按「備份並匯入」會下載原有存檔，再以選取的檔案取代目前進度。
 
-## 單機版開放內容
+## 開放內容
 
 - **擴充職業**：建立角色時可直接選擇跆拳、忍者、神槍手，遊戲內 Wiki 也能查看。
 - **二轉技能與天賦**：沿用普隆德拉城堡的轉職流程，開放 14 個二轉職業的 84 個技能與 42 棵天賦樹。二轉職業等級從 1 開始，原有一轉天賦、裝備與進度保留。舊版已轉職角色在讀取時接上新流程；若有尚未完成的舊關卡，會等該場結束後再轉換。原一轉職業等級與經驗另存於角色資料中，不會重複重設二轉等級。
@@ -66,35 +67,6 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 - **夢羅克金字塔**：擊敗哥布林王座的 Goblin King 且 GS 達 370 後開放（Lv 41–44，12 分鐘）。使用原版金字塔六樓 `moc_pryd06` 的地形、牆面、石柱、棺木、火炬與碰撞資料，從南側大廳出發；孤立的地形不會生成怪物。木乃伊、邪惡木乃伊、蛇女、黑狐、寶箱怪與 Osiris 使用原版八方向動畫及音效。普通怪以 Lv 41 計算經驗；3 分鐘出 Lv 42 Ghostring、6 分鐘出 Lv 43 Deviling、9 分鐘出 Lv 44 MVP Osiris，其他地圖的共用怪物等級保留。勾選「更強的首領」後，三隻頭目分別新增墓穴迴響、暗影之翼、墓穴環陣，以紫色預警提示。Osiris 出場後有 3 分鐘戰鬥時間，超時開始隕石。舊版金字塔戰鬥存檔會補足這 1 分鐘，重複續玩不會再次延長；新地圖會把原地圖界外的角色與頭目移回可行走地面，保留戰鬥時間與血量。
 - **Ms008 挑戰**：加入已有完整戰鬥實作的 Geffen Dragon Fly、舊版 Goblin Steamrider 與 Osiris；其他僅有早期占位數值的頭目不加入。
 - **診斷工具**：在設定的畫面分頁開關效能統計，或查看此瀏覽器記錄的事故診斷。
-
-這些變更僅適用單機模式。缺少素材的 Shadow Niff、未完成職業素材、缺少武器型別與模型的 Waghnak，以及已退役的濃縮精煉礦沒有開放。原站帳號、交易與線上排行榜仍需要原站後端；單機塔只記錄本機最佳成績。
-
-### 重建金字塔素材
-
-已轉換的網頁素材包含在儲存庫中，遊戲執行時不需要原始客戶端。若要重新匯入，先在 Python 環境安裝 Pillow、numpy，再執行：
-
-```sh
-python3 scripts/build-pyramid-map.py --source /path/to/RAGNAROK_261002-assets
-python3 scripts/update-precache.py
-```
-
-來源目錄沿用解包後的 `grf-content/data0`、`grf-content/data`、`event-content` 結構。`assets/maps/pyramid/import-provenance.json` 記錄原始檔案與 SHA-256；腳本在暫存目錄完成轉換後才取代遊戲素材。更新快取腳本會按素材內容更新版本，讓既有玩家取得新地圖。
-
-金字塔新增素材僅使用提供的 `RAGNAROK_261002.exe` 客戶端。小地圖使用 `moc_pryd06.bmp`，保留原圖並把客戶端的洋紅透明色轉成 PNG 透明；地圖不再套用額外的褐色調色與霧氣。來源紀錄同時列出每個匯出檔案的大小與 SHA-256，可核對整個金字塔素材目錄。
-
-匯出工具會共用相同與水平鏡像的幀、緊密排列圖集，保留各幀的定位點、八方向順序與動畫節奏。PNG 只在能完整保存所有 RGBA 色彩與透明度、且檔案較小時使用精確調色盤，色彩超過 256 種不會減色。與既有音效逐位元組相同的內容直接共用原網址；`import-provenance.json` 的 `sharedOutputs` 記錄共用檔案的來源雜湊。
-
-要驗證打包優化，先保留重建前的素材目錄（包含 `manifest.json` 與金字塔各子目錄），再於已安裝 Pillow、numpy 的 Python 環境執行：
-
-```sh
-python3 -m unittest discover -s tests -p asset_packing_test.py
-python3 scripts/check-pyramid-packing.py --before /path/to/baseline-assets
-RO_PACKING_BASELINE=/path/to/baseline-assets npm run test:browser
-```
-
-檢查涵蓋所有動畫幀、定位點、時序、聲音位元組、地圖貼圖及幾何資料；瀏覽器另外使用實際 Pixi 載入器與渲染器核對鏡像 UV 的逐幀輸出。
-
-三個強化頭目招式（墓穴迴響、暗影之翼、墓穴環陣）是本作的玩法設計，客戶端沒有同名的完整技能動畫；其裝飾特效改用原版 `black_bubble/large/blackbubble_large.spr` 與 `.act`，保留原色與動畫節奏。範圍預警與傷害判定仍由遊戲程式控制。這次來源核對限於金字塔 PR 的新增或變更，原專案既有的選關封面不在此次範圍內。
 
 ## Fork 後發布自己的網頁版
 
@@ -123,16 +95,6 @@ RO_PACKING_BASELINE=/path/to/baseline-assets npm run test:browser
 ![在 Actions 左側選擇 Auto Sync](docs/images/github-enable-workflow.png)
 
 第一次啟用需要手動操作，是因為 GitHub 預設停用新 fork 的排程工作流程；啟用後每六小時會自動檢查，不必每次再按按鈕。[GitHub 工作流程啟用說明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
-
-## 更新遊戲與舊 fork
-
-**新 fork**：完成上述設定後，Auto Sync 只讀上游 `published` 已發布版本，更新自己的同名分支並自動部署；`main` 的未發布內容不會直接上線。沒有新正式版本時不會重複啟動部署。排程可能延遲；要立即檢查可再按一次 **Auto Sync → Run workflow**。
-
-**一般舊 fork**：先按一次 **Sync fork → Update branch** 取得新版 workflow，再啟用／執行 **Auto Sync**。不需要 Git 指令或改預設分支。更新 `main` 本身只跑檢查，不部署網站。如果 github-pages 環境仍只允許 `main`，依前面第二步加入 `published`。
-
-**有客製修改的舊 fork**：Sync fork 若有衝突，請先處理或只移入新的同步／部署流程；不要按 **Discard commits** 捨棄自己的修改。新版 Auto Sync 不會覆寫你的 `main`。只有你自行修改 `published`，造成正式版分支分岔或超前上游時，才需要人工整合。
-
-主專案仍由維護者手動發布；成功上線後才更新上游 `published`。下游自動部署只使用已發布版本。維護細節見[發布與同步說明](docs/ci-publication.md)。
 
 ### 問題排除
 
