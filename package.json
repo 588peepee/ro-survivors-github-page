@@ -6,6 +6,7 @@
     "check:light": "python3 scripts/check-deployment.py",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node tests/standalone-browser.mjs",
+    "test:battle-controls": "node --test tests/battle-controls.test.mjs && node tests/battle-controls-browser.mjs",
     "test:town": "node --test tests/standalone-town.test.mjs && node tests/standalone-town-browser.mjs",
     "test:town:load": "node tests/standalone-town-load.mjs",
     "test:town:latency": "node tests/standalone-town-latency.mjs",
