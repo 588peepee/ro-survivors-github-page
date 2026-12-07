@@ -24,6 +24,9 @@ runs:
     - name: Run standalone browser tests
       shell: bash
       run: npm run test:browser
+    - name: Run battle control browser tests
+      shell: bash
+      run: npm run test:battle-controls
     - name: Run tower browser tests
       shell: bash
       run: npm run test:tower

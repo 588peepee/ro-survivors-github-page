@@ -35,6 +35,7 @@ def main():
         'standalone-jeweler.js',
         'standalone-content.js',
         'standalone-content.css',
+        'standalone-battle-controls.js',
         'standalone-tower.js',
         'standalone-tower-runtime.js',
         'standalone-town.js',
