@@ -23,7 +23,9 @@ jobs:
       contents: write
       actions: write
     env:
-      SYNC_BRANCH: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && 'published' || 'codex/published-validation' }}
+      # Upstream main is the released game. The fork's default branch follows it
+      # and deploys there, which the default github-pages environment allows.
+      SYNC_BRANCH: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.event.repository.default_branch || 'codex/sync-validation' }}
     steps:
       - name: Check out the fork
         uses: actions/checkout@v6
@@ -34,10 +36,15 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: '24'
-      - name: Fast-forward from the published upstream release
+      - name: Update from the upstream release
         id: sync
-        run: node scripts/sync-published.mjs
-      - name: Run the existing Pages deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RO_SYNC_BRANCH: ${{ env.SYNC_BRANCH }}
+          RO_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: node scripts/sync-release.mjs
+      # Pushes made with the workflow token do not start other workflows.
+      - name: Run the Pages deployment
         if: >-
           steps.sync.outputs.updated == 'true' ||
           (github.event_name == 'workflow_dispatch' &&

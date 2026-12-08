@@ -1,30 +1,53 @@
 # 主專案發布與下游同步
 
-## 主專案：自動檢查、手動發布
+## 分支角色
 
-主專案的 Push／PR 只檢查，不部署或推進 `published`。維護者在 **Actions → Deploy RO Survivors to GitHub Pages → Run workflow** 選預設分支，才允許發布。
+| 分支 | 用途 |
+|---|---|
+| `dev` | 主專案日常開發，PR 都送到這裡。 |
+| `main`（預設分支） | 只放已發布的正式版本。新 fork 複製它，玩家的 **Sync fork** 也同步它。 |
+| `published` | 舊版下游 Auto Sync 讀取的正式版鏡像，發布時與 `main` 一起前進。舊 fork 都更新同步工具後再移除。 |
 
-流程會比較實際遊戲發布檔案與上一次成功 Pages 部署。新的遊戲內容須先通過檢查並成功上線，才推進 `published`；失敗或取消的部署不會推進正式版本。相同遊戲內容不重發 Pages 或 Bot 公告，但手動發布可更新已在線上之遊戲所配套的 CI／文件。
+## 主專案：在 dev 檢查，手動發布到 main
 
-`skip_full_tests` 只省略完整遊戲測試，仍須通過輕量檢查與內容確認。正式版本只允許快速前進；推送與手動執行共用佇列。
+`dev` 的 Push／PR 只做檢查，不會部署。要發布時，到 **Actions → Deploy RO Survivors to GitHub Pages → Run workflow** 選 `dev`。
 
-## 下游：照常 Fork main，Auto Sync 管理 published
+1. 部署前先確認 `main`、`published` 都能快轉到這個版本。若 `main` 有 `dev` 沒有的提交（例如直接合進 `main` 的文件修正），流程會在部署前停下，請先把 `main` 合併回 `dev`。
+2. 比對遊戲發布檔案與上一次成功的 Pages 部署（不論來自哪個分支）。遊戲內容有變才跑完整測試並部署。
+3. 部署成功、確認遊戲已上線後，才把 `main` 和 `published` 快轉到這個版本。失敗或取消的部署不會推進正式版。
 
-使用者保留 `main` 作預設分支。新版 Auto Sync 只抓上游 `published`，自行建立／快速前進更新自己儲存庫的 `published`；不切換 checkout，也不推送或覆寫 `main`，所以 main 的客製提交不會阻擋正式版同步。
+遊戲內容相同時不重新部署，也不重發公告，但仍會推進 `main`，讓配套的 CI／文件更新送到下游。`skip_full_tests` 只略過完整遊戲測試，仍須通過輕量檢查與內容確認。從 `main` 手動執行可重新部署目前的正式版。
 
-同步有更新時，自動執行 `published` 上的 Pages workflow。下游只有 `published` 可以部署，main 的 Push／手動執行只檢查。內容比較會辨識舊的 main 部署紀錄，避免同一份遊戲因為改分支而重發。
+送到 `main` 的 PR 只能是已上線遊戲的維護更新（CI、文件），會比對目前上線的遊戲內容，不一致就失敗。合併後要把 `main` 合併回 `dev`，否則下次發布會在部署前停下。
 
-從預設分支手動重跑 Auto Sync，也會補跑 Pages 檢查，讓先前部署失敗的使用者用同一個按鈕重試；內容未變時仍不部署。排程沒有新版本時則略過後續流程。
+### 一次性設定
 
-找不到上游正式版本時會略過，不會改抓 main。自己的 published 若已分岔或超前上游，流程停止並保留原分支，不強制覆寫。
+- 從切換當下的 `main` 建立 `dev`。
+- **Settings → Environments → github-pages → Deployment branches and tags**：加入 `dev`。
+- 不要用會擋住 GitHub Actions 的保護規則鎖住 `main`；發布流程需要用內建權杖快轉 `main`。
 
-排程從預設分支執行；從非預設分支手動執行是驗證模式，只管理 `codex/published-validation`，並自動跑 Pages 檢查，不部署正式網站。
+## 下游：fork 的 main 就是自己的網站
 
-## 首次設定與舊 fork
+新版 Auto Sync 把 fork 的預設分支（通常是 `main`）更新到上游 `main`，然後在預設分支上部署。GitHub Pages 預設只允許預設分支部署，所以不需要額外設定。
 
-新 fork 保留 **Copy the main branch only**，不改預設分支。設定 Pages 為 GitHub Actions 後，啟用並執行一次 Auto Sync 即可建立正式版分支與啟動部署。舊 fork 需更新新版 workflow 一次；一般情況使用 **Sync fork → Update branch**。有客製衝突時先整合工作流程，不丟棄自己的修改。
+- **可以快轉**：直接更新並部署。
+- **fork 已包含正式版，另有自己的修改**：不需同步，保留原樣。
+- **fork 有自己的修改，尚未包含正式版**：像 **Sync fork** 一樣合併上游正式版。有衝突時停止，不覆寫任何修改。只有直接 fork 自主專案的儲存庫才會自動合併。
+- **正式版更新了 `.github/workflows`**：GitHub 不允許內建權杖寫入新的 workflow 變更時，Auto Sync 會停下並提示按一次 **Sync fork → Update branch**。
 
-GitHub Pages 的 github-pages 環境若只允許 main，需由儲存庫管理員一次加入 published 的部署許可，保留其他審核／保護規則。這不需要修改預設分支；內建 GITHUB_TOKEN 沒有 Administration 權限，不能替其他人的 fork 修改這個管理設定。
+fork 的 `main` 有 Push（包括按 Sync fork）時，遊戲內容有變就會部署。從預設分支手動執行 Auto Sync 也會補跑 Pages 檢查，讓先前部署失敗的使用者用同一個按鈕重試；內容未變時不部署。
+
+從非預設分支手動執行 Auto Sync 是驗證模式，只更新 `codex/sync-validation`，並跑 Pages 檢查，不部署網站。
+
+### 舊 fork 的過渡
+
+舊版 Auto Sync 存在 fork 自己的 `main` 上，主專案無法遠端更新。過渡期間：
+
+- 主專案持續更新 `published`，舊版 Auto Sync 照常同步。
+- 下游的 `published` 仍可部署。已在 github-pages 環境允許 `published` 的 fork 照常運作。
+- 環境只允許 `main` 的舊 fork 仍會失敗，直到按一次 **Sync fork → Update branch** 拿到新版 Auto Sync。
+
+更新後改由 `main` 部署；自己 fork 的 `published` 分支停止更新，可以保留或刪除。
 
 ## 部署與同步問題排除
 
@@ -36,20 +59,18 @@ GitHub 預設停用新 fork 的排程工作流程，因此第一次需要手動�
 
 ### 部署分支不允許發布
 
-在自己的 fork 到 **Settings → Environments → github-pages**，檢查 **Deployment branches and tags**。若只允許 `main`，加入允許部署的分支 `published`，並保留其他審核與保護規則。若沒有分支限制，無需調整。
+訊息指出 `published` 不允許部署：fork 還在用舊版同步工具，按一次 **Sync fork → Update branch** 後重跑 Auto Sync。
 
-這項設定需要儲存庫管理員操作；workflow 的內建權杖無權代為更改。完成後，再執行一次 **Auto Sync → Run workflow**，保留 `main` 即可重試。
+訊息指出 `main` 不允許部署：到 **Settings → Environments → github-pages → Deployment branches and tags**，把 `main` 加回允許清單，保留其他審核與保護規則。這項設定需要儲存庫管理員操作，workflow 的內建權杖無權代為更改。
+
+### Auto Sync 提示有衝突或更新了自動化設定
+
+到 **Code → Sync fork → Update branch**。有衝突時先處理衝突，不要用 **Discard commits** 捨棄自己的修改。完成後網站會自動部署。
 
 ### 部署顯示 Skipped 或失敗後要重試
 
 若日誌寫出遊戲內容未變，表示網站已是相同內容，不需要重新部署。若先前部署失敗，修正原因後從預設分支重跑 Auto Sync，會補跑 Pages 檢查與必要的部署。
 
-需要直接手動執行下游的 **Deploy RO Survivors to GitHub Pages** 時，分支選 `published`；在下游選 `main` 只會檢查。主專案的手動發布仍選 `main`。
-
 ### 停止自動同步
 
 到 **Actions → Auto Sync → ⋯ → Disable workflow**。已啟動的流程需另行取消。
-
-## 維護正式版的同步工具
-
-若 main 已包含未發布遊戲，可把純 CI／文件更新先合併到 published，再合回 main。對 published 的維護 PR 會比對目前已上線遊戲，遊戲內容不一致就失敗；這不是提早發布開發版的入口。維護分支須合回 main，讓下次手動發布能快速前進，避免分支分岔。

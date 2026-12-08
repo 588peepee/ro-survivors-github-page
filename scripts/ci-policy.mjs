@@ -5,6 +5,10 @@ import { resolve } from "node:path";
 
 // Keep this with the shared project, so downstream forks need no configuration.
 export const UPSTREAM_REPOSITORY = "Unknown-ai-game/ro-survivors-github-page";
+// Upstream develops on dev; its default branch only moves to released versions.
+export const DEVELOPMENT_BRANCH = "dev";
+// Older downstream Auto Sync copies still deploy from this mirror of the release.
+export const LEGACY_RELEASE_BRANCH = "published";
 
 function isDocumentationPath(path) {
   if (typeof path !== "string" || path.split("/").some(part => !part || part === "." || part === "..")) return false;
@@ -30,10 +34,12 @@ export function pullRequestFiles(cwd = process.cwd()) {
 export function ciPolicy({ repository, eventName, ref, defaultBranch = "main", skipFullTests = false, changedFiles = null, gameChanged = null }) {
   const upstream = repository.toLowerCase() === UPSTREAM_REPOSITORY.toLowerCase();
   const defaultRef = ref === `refs/heads/${defaultBranch}`;
-  const publicationRef = upstream ? defaultRef : ref === "refs/heads/published";
+  // Upstream releases from dev (or redeploys main); forks deploy their default
+  // branch, plus the legacy published branch until old Auto Sync copies update.
+  const publicationRef = defaultRef || ref === `refs/heads/${upstream ? DEVELOPMENT_BRANCH : LEGACY_RELEASE_BRANCH}`;
   const eligible = eventName === "pull_request" || eventName === "workflow_dispatch"
     || (eventName === "push" && (defaultRef || publicationRef));
-  const fastDeployment = eventName === "workflow_dispatch" && defaultRef && skipFullTests === true;
+  const fastDeployment = eventName === "workflow_dispatch" && publicationRef && skipFullTests === true;
   const documentationPR = eventName === "pull_request" && Array.isArray(changedFiles)
     && changedFiles.length > 0 && changedFiles.every(isDocumentationPath);
   return {

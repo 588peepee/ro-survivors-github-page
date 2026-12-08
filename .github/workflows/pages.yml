@@ -28,6 +28,7 @@ jobs:
       github.event_name == 'pull_request' ||
       github.event_name == 'workflow_dispatch' ||
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) ||
+      (github.repository == 'Unknown-ai-game/ro-survivors-github-page' && github.ref == 'refs/heads/dev') ||
       (github.repository != 'Unknown-ai-game/ro-survivors-github-page' && github.ref == 'refs/heads/published')
     # Playwright 1.57.0 supports Ubuntu 24.04; ubuntu-latest can move ahead of it.
     runs-on: ubuntu-24.04
@@ -54,22 +55,34 @@ jobs:
         id: content
         if: >-
           github.event_name != 'pull_request' &&
-          ((github.repository == 'Unknown-ai-game/ro-survivors-github-page' &&
-            github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) ||
+          (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) ||
+           (github.repository == 'Unknown-ai-game/ro-survivors-github-page' && github.ref == 'refs/heads/dev') ||
            (github.repository != 'Unknown-ai-game/ro-survivors-github-page' && github.ref == 'refs/heads/published'))
         env:
           GH_TOKEN: ${{ github.token }}
-          RO_CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          RO_CI_ALL_PAGE_REFS: ${{ github.repository != 'Unknown-ai-game/ro-survivors-github-page' }}
+          # Releases deploy from dev and older forks from published, so compare
+          # with the last successful Pages deployment from any branch.
+          RO_CI_ALL_PAGE_REFS: true
         run: node scripts/game-content.mjs
-      - name: Verify published maintenance keeps the already-live game
+      - name: Verify release-branch maintenance keeps the already-live game
         if: >-
           github.repository == 'Unknown-ai-game/ro-survivors-github-page' &&
-          github.event_name == 'pull_request' && github.base_ref == 'published'
+          github.event_name == 'pull_request' &&
+          (github.base_ref == github.event.repository.default_branch || github.base_ref == 'published')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RO_CI_ALL_PAGE_REFS: true
+        run: node scripts/game-content.mjs --require-live
+      - name: Confirm the release can fast-forward main
+        if: >-
+          github.repository == 'Unknown-ai-game/ro-survivors-github-page' &&
+          github.event_name == 'workflow_dispatch' &&
+          (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) ||
+           github.ref == 'refs/heads/dev')
         env:
           GH_TOKEN: ${{ github.token }}
           RO_CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: node scripts/game-content.mjs --require-live
+        run: node scripts/publish-release.mjs --check
       - name: Choose upstream or downstream checks
         id: policy
         env:
@@ -142,13 +155,14 @@ jobs:
           artifact_name: ${{ env.PAGES_ARTIFACT_NAME }}
 
   publish-release:
-    name: Publish released version for forks
+    name: Release to main for forks
     needs: [validate, deploy]
     if: >-
       always() && !cancelled() &&
       github.repository == 'Unknown-ai-game/ro-survivors-github-page' &&
       github.event_name == 'workflow_dispatch' &&
-      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) ||
+       github.ref == 'refs/heads/dev') &&
       needs.validate.result == 'success' &&
       (needs.deploy.result == 'success' ||
        (needs.deploy.result == 'skipped' && needs.validate.outputs.game_changed == 'false'))
@@ -165,7 +179,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: '24'
-      - name: Advance published only when this game content is live
+      - name: Fast-forward main and published only when this game content is live
         env:
           GH_TOKEN: ${{ github.token }}
           RO_CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
