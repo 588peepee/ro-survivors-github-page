@@ -1,6 +1,19 @@
 .standalone-party { display: grid; gap: 10px; color: #263b56; text-align: left; }
 .standalone-party p { margin: 0; }
 .party-invite-hint { padding: 10px 12px; margin: 8px; border: 1px solid #6b80a5; border-radius: 4px; background: #eaf1fc; color: #263b56; }
+#town-party-invitation { position: fixed; z-index: 50; right: max(12px, env(safe-area-inset-right)); top: 270px; width: min(320px, calc(100vw - 24px)); color: #263b56; pointer-events: auto; }
+#lobby-ui > #town-party-invitation { zoom: 1; }
+#town-party-invitation[hidden] { display: none; }
+.town-invite-body { padding: 12px; background: #eef3fc; }
+.town-invite-body p { margin: 0 0 12px; overflow-wrap: anywhere; }
+.town-invite-body .party-note { color: #445878; font-size: 13px; }
+.town-invite-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.town-invite-actions .ro-btn, .town-player-menu .ro-btn { min-height: 42px; color: #263b56; }
+.town-invite-actions .ro-btn:focus-visible, .town-player-menu .ro-btn:focus-visible { outline: 2px solid #385da5; outline-offset: 2px; }
+.town-invite-actions .ro-btn:disabled { color: #617087; background: #e3e9f4; opacity: 1; }
+@media (max-height: 500px) {
+  #town-party-invitation { top: 80px; max-height: calc(100vh - 92px); overflow-y: auto; }
+}
 .standalone-party label { font-weight: 700; }
 .standalone-party input { box-sizing: border-box; width: 100%; min-height: 42px; padding: 8px 10px; border: 1px solid #6b80a5; border-radius: 4px; background: #f8faff; color: #263b56; font: inherit; }
 .standalone-party input:focus-visible { outline: 2px solid #385da5; outline-offset: 2px; }

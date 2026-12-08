@@ -13,7 +13,7 @@ THESIS: Three current-character guests create or join a private room and fight t
 
 OWN-WORLD: Preserve existing blue beveled windows, light dialog surfaces, native fonts, terrain and pixel characters. Party controls inherit this world and keep readable labels, errors and focus states.
 
-STORY: Enter south gate; create and share a game invitation link, with the room code as a fallback; invitees choose their own character and confirm joining; inspect three roster/readiness rows; ready up; leader starts; play with shared monsters, level choices, rescue and a full copy of drops for every participant; reconnect without duplicate receipts; settle once and return to south gate.
+STORY: Enter south gate; click a player and invite, creating a room if needed; the recipient accepts with their current character through a nonmodal native window; encrypted, session-bound invitations expire after 60 seconds and report refusals or busy recipients; game invitation links and room codes remain fallbacks; inspect three roster/readiness rows; ready up; leader starts; play with shared monsters, level choices, rescue and a full copy of drops for every participant; reconnect without duplicate receipts; settle once and return to south gate.
 
 FIRST VIEWPORT: A centered native NPC dialog exposes the invitation link, membership and primary action. Empty, error, disabled, ready and online states remain understandable. Mobile town actions clear the minimap. Party combat reuses the south-gate chat controller and chrome, with separate party-only history. Chat clears both native skill/item bars and its mobile toggle; auto-choice controls clear teammate portraits. Speed and skip-display controls are absent. Game art remains dominant.
 

@@ -5,6 +5,7 @@ import {existsSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {chromium} from "playwright";
 import {createPartyServer} from "../server/party-server.mjs";
+import {townRealtimeFixture} from "./fixtures/town-realtime.mjs";
 import {PARTY_VERSION} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 
 const root=new URL("../",import.meta.url),results=new URL("../test-results/party/",import.meta.url);
@@ -20,7 +21,8 @@ const [main,clientSource]=await Promise.all([
   readFile(new URL("../ro-survivors-frontend-2026-12-02/standalone-party-client.js",import.meta.url),"utf8"),
 ]);
 const town=JSON.parse(await readFile(new URL("../ro-survivors-frontend-2026-12-02/standalone-town-config.json",import.meta.url),"utf8"));town.room+="-party-test-"+crypto.randomUUID().slice(0,8);
-const liveTown=process.argv.includes("--live-town");
+const liveTown=process.argv.includes("--live-town"), directInvites=process.argv.includes("--direct-invites");
+const townBus=directInvites?await townRealtimeFixture():null;
 const townFixture=`export async function createTownNetwork(options){
  let closed=false;
  queueMicrotask(()=>{options.onStatus('online');options.onCount(1);});
@@ -40,19 +42,23 @@ window.__partyTest={
 const report={liveTown,errors:[],packetKinds:{},battleDestinations:[],sharedReceipts:[]};let browser;
 async function person(name,job,mobile=false,invitation=null){
   const context=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1280,height:900},isMobile:mobile,hasTouch:mobile,serviceWorkers:"block"});
+  if(townBus)await context.grantPermissions(["local-network-access"]);
   const page=await context.newPage();
+  page.on("console",message=>{if(message.type()==="error"&&!/Content Security Policy|Service Worker|service worker:|Failed to load resource/.test(message.text()))console.error(name,message.text().slice(0,500));});
   page.on("pageerror",error=>{report.errors.push(error.message);console.error(name,error.stack);});
   page.on("websocket",socket=>socket.on("framesent",frame=>{try{const packet=JSON.parse(frame.payload);if(packet.t==="loot")report.sharedReceipts.push(packet.d);if(packet.t==="run"){report.packetKinds[packet.d.k]=(report.packetKinds[packet.d.k]??0)+1;if(!report.battleDestinations.includes(socket.url()))report.battleDestinations.push(socket.url());}}catch{}}));
   await page.addInitScript(()=>{window.__partyErrors=[];Object.defineProperty(navigator,"share",{value:undefined});Object.defineProperty(navigator,"clipboard",{value:{writeText:async value=>{window.__copiedPartyInvite=value;}}});});
   await page.route("**/build/main-B5fPZH1M.js",r=>r.fulfill({contentType:"text/javascript",body:main+hook}));
-  await page.route("**/standalone-party-client.js",r=>r.fulfill({contentType:"text/javascript",body:clientSource.replace('case "error": onError(message.error);break;','case "error": window.__partyErrors.push(message.error);onError(message.error);break;')}));
+  await page.route("**/standalone-party-client.js",r=>r.fulfill({contentType:"text/javascript",body:clientSource.replace('case "error": onError(message.error);break;','case "error": window.__partyErrors.push(message.error);onError(message.error);break;').replace('const ws=new WebSocketImpl(socketURL.href);socket=ws;','const ws=new WebSocketImpl(socketURL.href);socket=ws;window.__partyTestSocket=ws;')}));
   await page.route("**/standalone-town-config.json",r=>r.fulfill({json:town}));
-  if(!liveTown)await page.route("**/standalone-town-network.js",r=>r.fulfill({contentType:"text/javascript",body:townFixture}));
+  if(townBus)await page.route("**/vendor/supabase-client.js",r=>r.fulfill({contentType:"text/javascript",body:townBus.vendorSource}));
+  else if(!liveTown)await page.route("**/standalone-town-network.js",r=>r.fulfill({contentType:"text/javascript",body:townFixture}));
+  if(townBus)await page.route(url,async route=>{const response=await route.fetch();const headers={...response.headers()};headers['content-security-policy']=headers['content-security-policy'].replace("connect-src 'self'",`connect-src 'self' ${townBus.address}`);await route.fulfill({response,headers});});
   await page.goto(invitation??url,{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.__partyTest&&!document.querySelector("#sp-play").disabled,null,{timeout:120000});
   await page.locator("#sp-play").click();await page.locator("#charselect:not(.hidden)").waitFor();
   await page.evaluate(({name,job})=>window.__partyTest.make(name,job),{name,job});if(invitation)assert.equal(await page.locator(".party-invite-hint").isVisible(),true);await page.locator("#btn-town").click();
-  await page.locator('#south-gate-town[data-connection="online"]').waitFor({timeout:120000});
+  await page.locator('#south-gate-town[data-connection="online"]').waitFor({timeout:20000});
   await page.locator("#loading").waitFor({state:"hidden",timeout:120000});await page.locator("#town-party").waitFor();
   console.log(`${name}: town ready`);return{page,context,name};
 }
@@ -60,20 +66,47 @@ async function openPartyUI(person){if(!await person.page.locator(".standalone-pa
 async function hostOf(people){for(const person of people)if(await person.page.evaluate(()=>window.__partyTest.world().coop.isHost))return person;throw Error("No active host");}
 try{
   const chrome=process.env.CHROME_PATH??"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  browser=await chromium.launch({...(existsSync(chrome)?{executablePath:chrome}:{}),headless:true,args:["--enable-unsafe-swiftshader","--disable-background-timer-throttling","--disable-renderer-backgrounding","--disable-backgrounding-occluded-windows"]});
+  browser=await chromium.launch({...(existsSync(chrome)?{executablePath:chrome}:{}),headless:true,args:["--enable-unsafe-swiftshader",...(townBus?["--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets"]:[]),"--disable-background-timer-throttling","--disable-renderer-backgrounding","--disable-backgrounding-occluded-windows"]});
   const a=await person("三人測試甲","swordsman");
+  let directB=null;
+  if(directInvites){
+    directB=await person("三人測試乙","mage");
+    for(const person of [a,directB])await person.page.waitForFunction(()=>document.querySelectorAll('.town-player-name').length===1);
+    // No room yet: clicking a player creates one and sends a private invite.
+    await a.page.locator('.town-player-name').press('Enter');
+    await a.page.locator('[data-town-party="whisper"]').click();
+    assert.ok((await a.page.locator('#chat-input').inputValue()).includes(directB.name));
+    await a.page.locator('.town-player-name').click();await a.page.locator('[data-town-party="invite"]').click();
+    await directB.page.locator('#town-party-invitation:not([hidden])').waitFor();
+    await directB.page.screenshot({path:fileURLToPath(new URL('party-direct-invite-desktop.png',results)),animations:'disabled'});
+    for(const [label,size]of [['mobile',{width:390,height:844}],['landscape',{width:844,height:390}]]){
+      await directB.page.setViewportSize(size);const box=await directB.page.locator('#town-party-invitation').boundingBox();
+      assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=size.width+1&&box.y+box.height<=size.height+1);
+      await directB.page.screenshot({path:fileURLToPath(new URL(`party-direct-invite-${label}.png`,results)),animations:'disabled'});
+    }
+    await directB.page.setViewportSize({width:1280,height:900});
+    await directB.page.locator('[data-town-party="decline"]').press('Enter');
+    await a.page.getByText(/三人測試乙 已拒絕邀請/).first().waitFor();
+    // A repeated click is throttled; a later invitation can be accepted.
+    await a.page.waitForTimeout(10100);
+    await a.page.locator('.town-player-name').click();await a.page.locator('[data-town-party="invite"]').click();
+    await directB.page.locator('#town-party-invitation:not([hidden])').waitFor();
+    await directB.page.locator('[data-town-party="accept"]').dblclick();
+    await directB.page.locator('#party-current-code').waitFor();
+    report.directInviteAccepted=true;report.directInviteDeclined=true;
+  }
   report.jobCatalog=await a.page.evaluate(()=>window.__partyTest.jobs());
-  await openPartyUI(a);await a.page.locator('[data-party-action="create"]').click();await a.page.locator("#party-current-code").waitFor();
+  await openPartyUI(a);if(!directInvites)await a.page.locator('[data-party-action="create"]').click();await a.page.locator("#party-current-code").waitFor();
   const code=await a.page.locator("#party-current-code").inputValue();report.roomCode=code;
   await a.page.locator('[data-party-action="share"]').click();
   const invitation=await a.page.evaluate(()=>window.__copiedPartyInvite);assert.equal(new URL(invitation).hash,`#party=${code}`);
-  const b=await person("三人測試乙","mage",false,invitation),c=await person("三人測試丙","acolyte",true,invitation),people=[a,b,c];
+  const b=directB??await person("三人測試乙","mage",false,invitation),c=await person("三人測試丙","acolyte",true,invitation),people=[a,b,c];
   for(const person of [b,c])assert.equal(new URL(person.page.url()).hash,"");report.invitationLink=true;
   await a.page.screenshot({path:fileURLToPath(new URL("party-room-empty.png",results)),animations:"disabled"});
   await a.page.locator('[data-party-action="close"]').click();
-  for(const person of [b,c]){
+  for(const person of directInvites?[c]:[b,c]){
     await openPartyUI(person);
-    if(person===b){
+    if(person===(directInvites?c:b)){
       await person.page.locator("#party-room-code").fill(code==="ZZZZZZ"?"YYYYYY":"ZZZZZZ");await person.page.locator('[data-party-action="join"]').click();
       await person.page.getByRole("alert").waitFor();await person.page.screenshot({path:fileURLToPath(new URL("party-room-error.png",results)),animations:"disabled"});
     }
@@ -82,6 +115,7 @@ try{
   report.invalidRoomRecovery=true;
   const fourth=await fetch(battleURL+`/rooms/${code}/join`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({v:PARTY_VERSION,profile:{name:"第四人",look:{job:"archer",gender:"m",equip:{}}}})});
   assert.equal(fourth.status,409);assert.equal((await fourth.json()).error,"full");report.fourthRejected=true;
+  if(directInvites){assert.ok(!JSON.stringify(townBus.packets.filter(p=>p.event==="whisper")).includes(code));report.invitesEncrypted=true;}
   await c.page.screenshot({path:fileURLToPath(new URL("party-room-mobile.png",results)),animations:"disabled"});
   await openPartyUI(a);await a.page.screenshot({path:fileURLToPath(new URL("party-room-desktop.png",results)),animations:"disabled"});
   for(const person of people){if(!await person.page.locator('[data-party-action="ready"]').isVisible())await openPartyUI(person);await person.page.locator('[data-party-action="ready"]').click();}
@@ -162,9 +196,12 @@ try{
   for(const person of [a,b])await person.page.evaluate(pos=>{const w=window.__partyTest.world();w.player.x=pos.x;w.player.y=pos.y;},down);
   await c.page.waitForFunction(()=>{const w=window.__partyTest.world();return !w.player.dead&&w.hp>0;},null,{timeout:12000});report.revive=true;
   host=await hostOf(people);const previousHost=host,others=people.filter(person=>person!==host);
+  // Close the real transport before the offline toggle, so browser-specific TCP
+  // timeout behavior cannot postpone server observation past the assertion.
+  await previousHost.page.evaluate(()=>new Promise(resolve=>{const ws=window.__partyTestSocket;ws.addEventListener("close",resolve,{once:true});ws.close(4000,"fixture network loss");}));
   await previousHost.context.setOffline(true);
   await previousHost.page.waitForFunction(()=>window.__partyTest.world().state==="partywait");
-  await others[0].page.waitForFunction(()=>window.__partyTest.world().coop.isHost,null,{timeout:15000});
+  await Promise.any(others.map(person=>person.page.waitForFunction(()=>window.__partyTest.world().coop.isHost,null,{timeout:15000})));
   await previousHost.context.setOffline(false);
   await previousHost.page.waitForFunction(()=>{const w=window.__partyTest.world();return w.standaloneParty.client.online&&w.coop.mates.size===2&&!w.coop.isHost&&w.state==="playing";},null,{timeout:20000});
   report.hostHandoffAndReconnect=true;console.log("Host handoff and original-slot reconnect passed");
@@ -213,7 +250,7 @@ try{
   }
   process.exitCode=1;
 }finally{
-  let timer;await Promise.race([browser?.close(),new Promise(resolve=>{timer=setTimeout(resolve,10000);})]);clearTimeout(timer);server.kill("SIGKILL");await battle.close();
+  let timer;await Promise.race([browser?.close(),new Promise(resolve=>{timer=setTimeout(resolve,10000);})]);clearTimeout(timer);server.kill("SIGKILL");await battle.close();await townBus?.close();
   await writeFile(new URL("report.json",results),JSON.stringify(report,null,2));
 }
 console.log(JSON.stringify(report,null,2));process.exit(process.exitCode??0);

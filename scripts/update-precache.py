@@ -48,6 +48,8 @@ def main():
         'standalone-town-chat.js',
         'standalone-town-whisper.js',
         'standalone-town-motion.js',
+        'standalone-town-party.js',
+        'standalone-town-party-protocol.js',
         'standalone-town.css',
         'standalone-town-config.json',
         'vendor/supabase-client.js',
