@@ -90,6 +90,8 @@ Auto Sync 啟用後，約每 20 分鐘會檢查一次（GitHub 排程可能延�
 
 在自己的 fork 回到 **Code**，按 **Sync fork → Update branch**，再照上面的第 3 步執行 Auto Sync。新版直接從 `main` 部署，不再需要設定 `published` 分支的部署許可；舊的 `published` 分支可以留著，也可以刪除。
 
+舊版的檢查排程是每 6 小時一次，更新後才會改成每 20 分鐘。
+
 ![GitHub fork 首頁檔案列表上方的 Sync fork 選單](docs/images/github-sync-fork.png)
 
 如果有自己的修改而發生衝突，請先處理衝突；不要用 **Discard commits** 捨棄修改。詳細處理方式見[發布與同步說明](docs/ci-publication.md)。
@@ -100,6 +102,7 @@ Auto Sync 啟用後，約每 20 分鐘會檢查一次（GitHub 排程可能延�
 
 - **找不到 Run workflow**：確認 Actions 已啟用，並在左側選擇 **Auto Sync**。
 - **部署失敗**：點開失敗紀錄查看原因；修正後，再執行一次 **Auto Sync → Run workflow**。若訊息指出 `published` 分支不允許部署，表示 fork 還是舊版同步工具，先照上方「已經有舊 fork？」更新一次。
+- **Auto Sync 失敗，紀錄寫 `without workflows permission`**：fork 還是舊版同步工具，而這次正式版更新了 workflow 檔，舊版無法自行更新，每次排程都會失敗。照上方「已經有舊 fork？」按一次 **Sync fork → Update branch**。
 - **Auto Sync 提示「更新了自動化設定」**：GitHub 不允許自動流程替你更新 workflow 檔。到 **Code → Sync fork → Update branch** 更新一次即可。
 - **Auto Sync 顯示「等待你處理」**：同一個正式版需要你處理（衝突、workflow 更新）時，只會失敗並寄通知一次，之後的排程顯示成功並在摘要提醒。按 **Sync fork** 處理後就會恢復。
 - **網站暫時顯示 404**：確認 deploy 已成功，等幾分鐘後再從 **Settings → Pages → Visit site** 開啟。

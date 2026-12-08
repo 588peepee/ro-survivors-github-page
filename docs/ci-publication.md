@@ -43,9 +43,10 @@ fork 的 `main` 有 Push（包括按 Sync fork）時，遊戲內容有變就會�
 
 ### 舊 fork 的過渡
 
-舊版 Auto Sync 存在 fork 自己的 `main` 上，主專案無法遠端更新。過渡期間：
+舊版 Auto Sync 存在 fork 自己的 `main` 上，主專案無法遠端更新。排程也寫在同一個檔案裡，所以舊 fork 仍是每 6 小時檢查一次，按 **Sync fork → Update branch** 後才會改成每 20 分鐘。過渡期間：
 
-- 主專案持續更新 `published`，舊版 Auto Sync 照常同步。
+- 主專案持續更新 `published`。正式版沒有改到 `.github/workflows` 時，舊版 Auto Sync 照常同步。
+- 正式版改到 `.github/workflows` 時，舊版 Auto Sync 推送 `published` 會被 GitHub 拒絕，紀錄顯示 `refusing to allow a GitHub App to create or update workflow ... without workflows permission`。舊版沒有「只通知一次」的機制，之後每次排程都會失敗並寄通知，直到按一次 **Sync fork → Update branch**。
 - 下游的 `published` 仍可部署。已在 github-pages 環境允許 `published` 的 fork 照常運作。
 - 環境只允許 `main` 的舊 fork 仍會失敗，直到按一次 **Sync fork → Update branch** 拿到新版 Auto Sync。
 
