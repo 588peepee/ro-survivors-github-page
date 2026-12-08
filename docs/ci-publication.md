@@ -52,13 +52,28 @@ fork 的 `main` 有 Push（包括按 Sync fork）時，遊戲內容有變就會�
 
 更新後改由 `main` 部署；自己 fork 的 `published` 分支停止更新，可以保留或刪除。
 
+## 維護 CI：判斷放在 scripts/，不要改 workflow 檔
+
+GitHub 不允許 workflow 的內建權杖推送改到 `.github/workflows/` 的提交。只要正式版改到這個資料夾，每個 fork 的 Auto Sync 都會停下，要擁有者自己按一次 **Sync fork → Update branch**。所以 `auto-sync.yml` 和 `pages.yml` 只保留 GitHub 規定必須寫在 workflow 檔裡的部分：觸發條件與排程、權限、`concurrency`、job 之間的 `needs`、`environment`、`uses:` 動作。其餘判斷都在腳本裡，改了會照常同步到下游：
+
+| 腳本 | 負責 |
+|---|---|
+| `scripts/ci-policy.mjs` | 哪些 job 要跑（`ciRouting`）、要不要完整測試與部署（`ciPolicy`） |
+| `scripts/ci-validate.mjs` | Validate 的內容比對、維護 PR 檢查、發布前快轉檢查，輸出 `full_tests`、`deploy`、`game_changed` |
+| `scripts/stage-pages.mjs` | 把遊戲資料夾（`GAME_DIRECTORY`）複製到 Pages 暫存區 |
+| `scripts/auto-sync.mjs` | Auto Sync 的 `plan`、`waiting`、`sync`、`finish` 四個步驟，彼此用 `RUNNER_TEMP` 裡的狀態檔傳遞 |
+
+腳本自己從 `GITHUB_*` 環境變數與事件內容（`GITHUB_EVENT_PATH`）讀取儲存庫、事件、分支、預設分支與手動輸入，workflow 不另外傳參數。新增判斷時改腳本並加測試；`tests/workflow-files.test.mjs` 會擋下多行 `run:`、寫死的分支或儲存庫名稱，以及寫在 workflow 裡的遊戲資料夾名稱。
+
+真的必須改 workflow 檔時（換排程、加權限、加 job、換 `uses:` 動作），盡量集中在同一次發布，並在公告提醒下游按一次 **Sync fork**。
+
 ## 部署與同步問題排除
 
 ### 首次部署沒有啟動
 
 確認自己的 fork 已啟用 Actions，並在 **Actions → Auto Sync → Run workflow** 從預設分支 `main` 執行。從其他分支執行是驗證模式，不會部署正式網站。
 
-GitHub 預設停用新 fork 的排程工作流程，因此第一次需要手動啟用 Auto Sync；啟用後約每 20 分鐘會自動檢查，排程可能延遲。沒有新版本時只比對 commit 編號，不會下載整個儲存庫。[GitHub 工作流程啟用說明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
+GitHub 預設停用新 fork 的排程工作流程，因此第一次需要手動啟用 Auto Sync；啟用後約每 20 分鐘會自動檢查，排程可能延遲。沒有新版本時只抓同步腳本（不到 1 MB）比對 commit 編號，不會下載整個儲存庫。[GitHub 工作流程啟用說明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
 
 ### 部署分支不允許發布
 
