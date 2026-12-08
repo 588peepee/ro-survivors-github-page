@@ -157,3 +157,30 @@
     right: auto;
   }
 }
+
+/* 特殊副本 NPC: dungeon picker above the Ms008 challenge details. */
+.special-dungeon-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--ro-line);
+}
+.special-dungeon-tab {
+  margin: 0;
+  padding: 4px 12px;
+  border: 1px solid var(--ro-border);
+  border-radius: 6px;
+  background: var(--ro-panel-2);
+  color: var(--ro-text);
+  font: inherit;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  cursor: default;
+}
+.special-dungeon-tab.active {
+  background: var(--ro-blue-2);
+  border-color: var(--ro-blue-3);
+  color: #fff;
+}
