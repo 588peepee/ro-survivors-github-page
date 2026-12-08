@@ -7,6 +7,14 @@ export async function verifyFalcon(page) {
     const t = window.__roTest, check = (ok, message) => { if (!ok) throw Error(message); };
     const node = t.It["hunter.0.blitz"];
     check(node?.learn === "blitz_beat", "The Falcon tree no longer starts with Blitz Beat");
+    // The talent says it brings the falcon, in every language.
+    const mainSrc = [...document.scripts].find(script => script.src.includes("/build/main-")).src;
+    const { e: settings } = await import(new URL("soul_linker-JI7_ZzFw.js", mainSrc).href);
+    const lang = settings.lang, texts = {};
+    for (const code of ["zh-TW", "en", "es", "pt-BR", "ja"]) { settings.lang = code; texts[code] = node.desc(1); }
+    settings.lang = lang;
+    const promise = { "zh-TW": "學習技能閃電衝擊，將擁有獵鷹: ", en: "and gain a falcon: ", es: "y tendrás un halcón: ", "pt-BR": "e terá um falcão: ", ja: "鷹を連れる: " };
+    for (const [code, text] of Object.entries(promise)) check(texts[code].includes(text), `The ${code} Blitz talent does not mention the falcon: ${texts[code]}`);
     const plain = t.make("hunter", "falcon-plain");
     check(!t.Qs(plain).falcon, "A Hunter without the Falcon talent carries a falcon");
     const knight = t.make("knight", "falcon-knight");
