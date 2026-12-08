@@ -358,6 +358,24 @@ try{
   await previousHost.context.setOffline(false);
   await previousHost.page.waitForFunction(()=>{const w=window.__partyTest.world();return w.standaloneParty.client.online&&w.coop.mates.size===2&&!w.coop.isHost&&w.state==="playing";},null,{timeout:20000});
   report.hostHandoffAndReconnect=true;console.log("Host handoff and original-slot reconnect passed");
+  // A host whose tab goes to the background hands the battle to a foreground
+  // teammate while keeping its connection, then stays a replica on return.
+  host=await hostOf(people);const awayHost=host;
+  const setHidden=hidden=>awayHost.page.evaluate(hidden=>{
+    for(const [key,value] of [["visibilityState",hidden?"hidden":"visible"],["hidden",hidden]])Object.defineProperty(document,key,{configurable:true,get:()=>value});
+    document.dispatchEvent(new Event("visibilitychange"));
+  },hidden);
+  await setHidden(true);
+  const awayTaker=await Promise.any(people.filter(person=>person!==awayHost).map(person=>person.page.waitForFunction(()=>window.__partyTest.world().coop.isHost,null,{timeout:10000}).then(()=>person)));
+  await awayHost.page.waitForFunction(()=>{const w=window.__partyTest.world();return !w.coop.isHost&&w.standaloneParty.client.online;});
+  await setHidden(false);
+  const awayBossId=await awayTaker.page.evaluate(()=>{const w=window.__partyTest.world(),id=w.script.bosses[0].id;w.spawnBoss(id,w.player.x+240,w.player.y);return id;});
+  const awayBoss=await awayTaker.page.waitForFunction(id=>window.__partyTest.world().enemies.find(e=>e.def.id===id&&!e.dead&&e.nid)?.nid,awayBossId).then(handle=>handle.jsonValue());
+  await awayHost.page.waitForFunction(nid=>window.__partyTest.world().enemies.some(e=>e.nid===nid&&!e.dead),awayBoss,{timeout:10000});
+  assert.equal(await awayHost.page.evaluate(()=>window.__partyTest.world().coop.isHost),false,"a returning player does not take the battle back");
+  for(const person of people.filter(person=>person!==awayTaker))assert.equal(await person.page.evaluate(()=>window.__partyTest.world().coop.isHost),false);
+  await awayTaker.page.evaluate(()=>{const w=window.__partyTest.world();for(const e of [...w.enemies])if(!e.dead){e.hp=0;w.killEnemy(e);}});
+  report.backgroundHostHandoff=true;console.log("Background host handoff passed");
   host=await hostOf(people);
   const inventories=await Promise.all(people.map(person=>person.page.evaluate(()=>window.__partyTest.character().inventory.length)));
   // Catalog bindings are module-scoped; expose only the two fixture IDs through the existing test hook.
