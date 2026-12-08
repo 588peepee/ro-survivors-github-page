@@ -46,6 +46,8 @@ def main():
         'standalone-town-protocol.js',
         'standalone-town-camera.js',
         'standalone-town-chat.js',
+        'standalone-town-chat-feed.js',
+        'standalone-town-chat-protocol.js',
         'standalone-town-whisper.js',
         'standalone-town-motion.js',
         'standalone-town-party.js',
