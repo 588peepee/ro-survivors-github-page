@@ -80,3 +80,31 @@ test("a finished battle keeps the party: everyone returns to the lobby and can g
   await until(()=>a.room.members.length===1);
   assert.deepEqual(errors,[]);
 });
+
+test("browser transport reports a hidden tab so the room moves the battle host",async t=>{
+  const app=createPartyServer(),url=await app.listen();t.after(()=>app.close());
+  class LocalSocket extends WebSocket {constructor(url){super(url,{origin:"http://127.0.0.1"});}}
+  class FakeDocument extends EventTarget {visibilityState="visible";}
+  const docs=[new FakeDocument(),new FakeDocument()],events=[[],[]],clients=[];
+  for(const [index,doc] of docs.entries()){
+    const client=await openParty({serverUrl:url,profile:profile(["甲","乙"][index]),code:clients[0]?.room.code??null,WebSocketImpl:LocalSocket,documentImpl:doc,
+      onStart:room=>events[index].push({kind:"start",room})});
+    clients.push(client);t.after(()=>client.close());await until(()=>client.online);
+  }
+  await until(()=>clients[0].room.members.length===2&&clients[0].room.members.every(m=>m.online));
+  for(const peer of clients)peer.ready(true);
+  await until(()=>clients[0].room.members.every(m=>m.ready));clients[0].start();
+  await until(()=>events.every(list=>list.some(e=>e.kind==="start")));
+  const links=clients.map((peer,index)=>peer.createRunLink({
+    welcome:(me,host)=>events[index].push({kind:"welcome",me,host}),host:(mid,why)=>events[index].push({kind:"host",mid,why}),
+    join(){},leave(){},data(){},status(){},chat(){},fatal:reason=>events[index].push({kind:"fatal",reason}),
+  }));
+  await until(()=>links.every(link=>link.online));
+  assert.equal(events[0].find(e=>e.kind==="welcome").host,1);
+  docs[0].visibilityState="hidden";docs[0].dispatchEvent(new Event("visibilitychange"));
+  await until(()=>events.every(list=>list.some(e=>e.kind==="host"&&e.mid===2&&e.why==="away")));
+  docs[0].visibilityState="visible";docs[0].dispatchEvent(new Event("visibilitychange"));
+  docs[1].visibilityState="hidden";docs[1].dispatchEvent(new Event("visibilitychange"));
+  await until(()=>events[1].some(e=>e.kind==="host"&&e.mid===1&&e.why==="away"));
+  assert.deepEqual(events.flat().filter(e=>e.kind==="fatal"),[]);
+});

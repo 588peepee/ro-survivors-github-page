@@ -156,3 +156,36 @@ test("a finished room returns to the lobby for the same team, and a running room
   for(const [peer,mid] of [[a,1],[b,2]]){const ready=peer.next(m=>m.t==="room"&&m.room.members.find(x=>x.mid===mid).ready);peer.send({t:"ready",ready:true});await ready;}
   error=a.next(m=>m.t==="error");a.send({t:"start"});assert.equal((await error).error,"not_ready","the newcomer is not ready yet");
 });
+
+test("a host whose tab goes to the background hands the battle to a foreground teammate",async t=>{
+  const app=createPartyServer(),base=await app.listen();t.after(()=>app.close());
+  const owner=await request(base,"/rooms",{profile:profile("甲")});
+  const credentials=[owner,await request(base,`/rooms/${owner.code}/join`,{profile:profile("乙")}),await request(base,`/rooms/${owner.code}/join`,{profile:profile("丙")})];
+  const peers=[];
+  for(const member of credentials)peers.push(await connect(base,{code:member.code,mid:member.mid,token:member.token}));
+  assert.equal(peers[0].messages[0].away,true,"welcome advertises foreground reports");
+  for(const peer of peers){const ready=peer.next(m=>m.t==="room"&&m.room.members.find(x=>x.mid===peers.indexOf(peer)+1).ready);peer.send({t:"ready",ready:true});await ready;}
+  const started=peers[0].next(m=>m.t==="start");peers[0].send({t:"start"});await started;
+  for(const peer of peers){const joined=peer.next(m=>m.t==="runWelcome");peer.send({t:"runReady"});await joined;}
+  const [a,b,c]=peers;
+  const barrier=async peer=>{const pong=peer.next(m=>m.t==="pong");peer.send({t:"ping",at:1});await pong;};
+  // A background teammate is skipped when picking the next host.
+  b.send({t:"away",away:true});await barrier(b);
+  let host=a.next(m=>m.t==="runHost");a.send({t:"away",away:true});
+  assert.deepEqual(await host,{t:"runHost",mid:3,why:"away"});
+  const mobs={k:"mobs",n:[],u:[],d:[],g:[]};
+  let error=a.next(m=>m.t==="error");a.send({t:"run",d:mobs});assert.equal((await error).error,"host_only");
+  // Coming back does not take the battle back, so the host does not flap.
+  a.send({t:"away",away:false});await barrier(a);
+  const forwarded=a.next(m=>m.t==="run"&&m.d.k==="mobs");c.send({t:"run",d:mobs});assert.equal((await forwarded).from,3);
+  // When everyone else is in the background too, the host keeps the battle until someone returns.
+  a.send({t:"away",away:true});await barrier(a);
+  c.send({t:"away",away:true});await barrier(c);
+  assert.equal(c.messages.filter(m=>m.t==="runHost").length,1);
+  host=c.next(m=>m.t==="runHost");b.send({t:"away",away:false});
+  assert.deepEqual(await host,{t:"runHost",mid:2,why:"away"});
+  // A disconnect also prefers a foreground teammate over a background one.
+  a.send({t:"away",away:false});c.send({t:"away",away:true});await barrier(a);await barrier(c);
+  host=c.next(m=>m.t==="runHost");b.ws.close();assert.equal((await host).mid,1);
+  error=a.next(m=>m.t==="error");a.send({t:"away",away:"yes"});assert.equal((await error).error,"bad_request");
+});

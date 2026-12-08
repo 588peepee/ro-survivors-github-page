@@ -18,7 +18,7 @@ export function partyServerURL(address) {
   return url;
 }
 
-export async function openParty({serverUrl,profile,code=null,trip=PARTY_DEFAULT_TRIP,onRoom=()=>{},onStart=()=>{},onStatus=()=>{},onError=()=>{},onChat=()=>{},WebSocketImpl=globalThis.WebSocket,fetchImpl=globalThis.fetch}) {
+export async function openParty({serverUrl,profile,code=null,trip=PARTY_DEFAULT_TRIP,onRoom=()=>{},onStart=()=>{},onStatus=()=>{},onError=()=>{},onChat=()=>{},WebSocketImpl=globalThis.WebSocket,fetchImpl=globalThis.fetch,documentImpl=globalThis.document}) {
   const base=partyServerURL(serverUrl), own=validatePartyProfile(profile);
   if(!own)throw Error("bad_request");
   const normalized=code===null?null:String(code).trim().toUpperCase();
@@ -32,10 +32,13 @@ export async function openParty({serverUrl,profile,code=null,trip=PARTY_DEFAULT_
   let socket=null,closed=false,welcomed=false,runJoined=false,callbacks=null,timer=null,timeout=null,retry=500,lastRun=null,fatalReason=null;
   // again: the room service can return a finished match to the lobby; afterRun: we asked it to.
   let again=false,afterRun=false,connection="connecting";
-  let room=credentials.room, reconnectDeadline=0,lastPacketAt=Date.now();
+  let room=credentials.room, reconnectDeadline=0,lastPacketAt=Date.now(),reportsAway=false;
   const socketURL=new URL("socket",base);socketURL.protocol=base.protocol==="https:"?"wss:":"ws:";
   const online=()=>!closed&&welcomed&&socket?.readyState===1;
   const raw=value=>{if(socket?.readyState!==1||closed)return false;socket.send(JSON.stringify(value));return true;};
+  // A hidden tab stops the frame loop. Tell the room so a foreground teammate
+  // takes over the battle instead of the party freezing with this player.
+  function reportAway(){if(reportsAway&&online())raw({t:"away",away:documentImpl?.visibilityState==="hidden"});}
   function status(value){connection=value;onStatus(value);callbacks?.status(value==="online"&&runJoined?"online":value==="online"?"connecting":value);}
   function fatal(reason){
     if(closed)return;
@@ -43,6 +46,7 @@ export async function openParty({serverUrl,profile,code=null,trip=PARTY_DEFAULT_
     socket?.close();onStatus("error");onError(reason);callbacks?.fatal?.(partyErrorText(reason));
     globalThis.removeEventListener?.("online",retryNow);
     globalThis.removeEventListener?.("offline",offlineNow);
+    documentImpl?.removeEventListener?.("visibilitychange",reportAway);
   }
   function update(value){
     if(!value||value.v!==PARTY_VERSION||value.code!==credentials.code||!Array.isArray(value.members))return;
@@ -54,6 +58,7 @@ export async function openParty({serverUrl,profile,code=null,trip=PARTY_DEFAULT_
     switch(message.t){
       case "welcome":
         welcomed=true;retry=500;reconnectDeadline=0;clearTimeout(timeout);again=message.again===true;update(message.room);status("online");
+        reportsAway=message.away===true;if(documentImpl?.visibilityState==="hidden")reportAway();
         if(callbacks&&room.phase!=="lobby")raw({t:"runReady"});
         else if(!callbacks&&afterRun&&room.phase==="finished")raw({t:"lobby"});
         break;
@@ -67,7 +72,7 @@ export async function openParty({serverUrl,profile,code=null,trip=PARTY_DEFAULT_
         runJoined=true;callbacks.welcome(message.me,message.host,message.mates);callbacks.status("online");break;
       case "runJoin": callbacks?.join(message.m);break;
       case "runLeave": callbacks?.leave(message.mid);break;
-      case "runHost": callbacks?.host(message.mid);break;
+      case "runHost": callbacks?.host(message.mid,message.why);break;
       case "run":
         if(message.d?.k==="over")room={...room,phase:"finished"};
         if(runJoined)callbacks?.data(message.from,message.d);
@@ -100,6 +105,7 @@ export async function openParty({serverUrl,profile,code=null,trip=PARTY_DEFAULT_
   function offlineNow(){if(!closed){welcomed=false;runJoined=false;status("offline");socket?.close();}}
   globalThis.addEventListener?.("online",retryNow);
   globalThis.addEventListener?.("offline",offlineNow);
+  documentImpl?.addEventListener?.("visibilitychange",reportAway);
   const heartbeat=setInterval(()=>{
     if(online()){
       if(Date.now()-lastPacketAt>12000)offlineNow();
@@ -150,6 +156,6 @@ export async function openParty({serverUrl,profile,code=null,trip=PARTY_DEFAULT_
   function close(){
     if(closed)return;
     raw({t:"leave"});closed=true;welcomed=false;runJoined=false;clearTimeout(timer);clearTimeout(timeout);clearInterval(heartbeat);
-    globalThis.removeEventListener?.("online",retryNow);globalThis.removeEventListener?.("offline",offlineNow);socket?.close(1000,"left");socket=null;callbacks=null;
+    globalThis.removeEventListener?.("online",retryNow);globalThis.removeEventListener?.("offline",offlineNow);documentImpl?.removeEventListener?.("visibilitychange",reportAway);socket?.close(1000,"left");socket=null;callbacks=null;
   }
 }
