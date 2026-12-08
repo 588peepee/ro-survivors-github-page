@@ -161,10 +161,35 @@ try{
   await a.page.locator('#stg-close').click();await a.page.locator('.standalone-party .party-trip').waitFor();
   await a.page.locator('[data-party-action="trip"]').click();await a.page.locator('#stg-list .stg-card[data-i="0"]').click();await a.page.locator('#stg-go').click();
   await a.page.locator('#npc-dialog .diff').waitFor();
+  // The leader picks the battle speed for the whole party, like the solo dialog.
+  assert.deepEqual(await a.page.locator('#npc-dialog .diff [data-speed]').evaluateAll(nodes=>nodes.map(node=>node.dataset.speed)),["1","2","3"]);
+  await a.page.locator('#npc-dialog .diff [data-speed="2"]').click();
+  assert.equal(await a.page.locator('#npc-dialog .diff [data-speed].active').getAttribute('data-speed'),"2");
   await a.page.screenshot({path:fileURLToPath(new URL("party-difficulty.png",results)),animations:"disabled"});
   await a.page.locator('#npc-options button.primary').click();await a.page.locator('.standalone-party .party-trip').waitFor();
   report.leaderTripPicker=true;
-  for(const person of people){if(!await person.page.locator('[data-party-action="ready"]').isVisible())await openPartyUI(person);await person.page.locator('[data-party-action="ready"]').click();}
+  for(const person of people){
+    if(!await person.page.locator('[data-party-action="ready"]').isVisible())await openPartyUI(person);
+    await person.page.waitForFunction(()=>/x2/.test(document.querySelector('.standalone-party .party-trip-text')?.textContent??""),null,{timeout:15000});
+    if(person!==c)await person.page.locator('[data-party-action="ready"]').click();
+  }
+  report.partySpeedShownToMembers=true;
+  // The third player readies from the party window's own chip, without the menu.
+  {
+    if(await c.page.locator('[data-party-action="close"]').isVisible())await c.page.locator('[data-party-action="close"]').click();
+    const chip=c.page.locator('#town-party-window .pw-member.is-me [data-party-window="ready"]');
+    await c.page.waitForFunction(()=>{const node=document.querySelector('#town-party-window .pw-member.is-me [data-party-window="ready"]');return node&&!node.disabled;});
+    assert.equal(await c.page.locator('#town-party-window [data-party-window="ready"]').count(),1,"only your own chip is a button");
+    assert.equal(await chip.getAttribute('aria-pressed'),'false');assert.equal((await chip.textContent()).trim(),'準備');
+    await chip.click();
+    await c.page.waitForFunction(()=>document.querySelector('#town-party-window .pw-member.is-me [data-party-window="ready"]')?.getAttribute('aria-pressed')==='true');
+    await c.page.screenshot({path:fileURLToPath(new URL("party-window-ready-chip.png",results)),animations:"disabled"});
+    await chip.click();
+    await c.page.waitForFunction(()=>document.querySelector('#town-party-window .pw-member.is-me [data-party-window="ready"]')?.getAttribute('aria-pressed')==='false');
+    await chip.click();
+    await c.page.waitForFunction(()=>document.querySelector('#town-party-window .pw-member.is-me [data-party-window="ready"]')?.getAttribute('aria-pressed')==='true');
+    report.partyWindowReady=true;
+  }
   await a.page.waitForFunction(()=>!document.querySelector('[data-party-action="start"]').disabled);
   // Classic south-gate party window: roster, leader, jobs and readiness; collapsible and remembered.
   for(const person of people){
@@ -224,6 +249,22 @@ try{
     if(await c.page.locator('#lobby-chat:not(.collapsed)').isVisible())await c.page.locator('#chat-toggle').click();
     await c.page.locator('#lobby-chat.collapsed').waitFor({state:'attached'});
   }
+  // 退出 takes two taps: the first only arms it (and disarms after a moment), the second leaves.
+  {
+    const o=observer.page;
+    await openPartyUI(observer);await o.locator('[data-party-action="create"]').click();await o.locator('.party-members').waitFor();
+    await o.locator('[data-party-action="close"]').click();
+    const leave=o.locator('#town-party-window [data-party-window="leave"]');await leave.waitFor();
+    assert.equal((await leave.textContent()).trim(),'退出');
+    await leave.click();assert.equal((await leave.textContent()).trim(),'確定退出？');
+    assert.equal(await o.locator('#town-party-window').isVisible(),true,"first tap does not leave");
+    await o.screenshot({path:fileURLToPath(new URL("party-window-leave-armed.png",results)),animations:"disabled"});
+    await o.waitForFunction(()=>document.querySelector('#town-party-window [data-party-window="leave"]').textContent==='退出',null,{timeout:6000});
+    await leave.click();await leave.click();
+    await o.locator('#town-party-window').waitFor({state:'hidden'});
+    assert.equal((await o.locator('#town-party').textContent()).trim(),'組隊');
+    report.partyWindowLeave=true;
+  }
   report.partyWindow=true;
   await a.page.locator('[data-party-action="start"]').click();
   for(const person of people){await person.page.waitForFunction(()=>window.__partyTest.world()?.coop,null,{timeout:60000});await person.page.evaluate(()=>window.__partyTest.auto());}
@@ -240,7 +281,7 @@ try{
     await person.page.locator('#hud #lobby-chat').waitFor();
     assert.equal(await person.page.locator('#chat-tabs .chat-tab').count(),2);
     assert.equal(await person.page.locator('#chat-tabs .party.on').count(),1);
-    assert.equal(await person.page.evaluate(()=>window.__partyTest.world().difficulty.pace),1);
+    assert.equal(await person.page.evaluate(()=>window.__partyTest.world().difficulty.pace),2,"every member runs at the leader's speed");
   }
   await a.page.evaluate(()=>window.dispatchEvent(new Event('ro-pause')));
   assert.equal(await a.page.locator('#btn-quit').textContent(),'離開戰鬥並返回南門');await a.page.locator('#btn-resume').click();
