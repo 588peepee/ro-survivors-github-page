@@ -175,5 +175,5 @@ export function parsePeer(value, id, area, jobs, equipment) {
   if (!name || !look || !motion) return null;
   const lookSeq = value.lookSeq ?? 0;
   if (!Number.isSafeInteger(lookSeq) || lookSeq < 0) return null;
-  return { id, name, look, lookSeq, motion, ...(validWhisperKey(value.whisperKey) ? { whisperKey: value.whisperKey } : {}) };
+  return { id, name, look, lookSeq, motion, partyInvites: value.partyInvites === 1, ...(validWhisperKey(value.whisperKey) ? { whisperKey: value.whisperKey } : {}) };
 }
