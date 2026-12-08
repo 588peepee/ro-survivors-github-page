@@ -33,6 +33,9 @@ runs:
     - name: Run three-player party browser tests
       shell: bash
       run: node tests/standalone-party-browser.mjs --direct-invites
+    - name: Run south-gate expedition captain browser tests
+      shell: bash
+      run: npm run test:captain
     - name: Run tower browser tests
       shell: bash
       run: npm run test:tower

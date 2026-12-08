@@ -153,6 +153,8 @@ try{
     assert.equal(await person.page.locator('#chat-tabs .party.on').count(),1);
     assert.equal(await person.page.evaluate(()=>window.__partyTest.world().difficulty.pace),1);
   }
+  await a.page.evaluate(()=>window.dispatchEvent(new Event('ro-pause')));
+  assert.equal(await a.page.locator('#btn-quit').textContent(),'離開戰鬥並返回南門');await a.page.locator('#btn-resume').click();
   const input=a.page.locator('#chat-input');await input.focus();
   await input.dispatchEvent('compositionstart');await input.fill('尚在輸入');await input.dispatchEvent('submit');
   await a.page.locator('#chat-form').dispatchEvent('submit');await a.page.waitForTimeout(100);

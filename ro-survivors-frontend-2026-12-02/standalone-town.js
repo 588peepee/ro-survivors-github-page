@@ -10,6 +10,7 @@ import { createRemoteMotion, createMotionGate } from "./standalone-town-motion.j
 import { createTownRooms } from "./standalone-town-rooms.js";
 import { mountTownPartyInvites } from "./standalone-town-party.js";
 import { mountStandaloneParty } from "./standalone-party-ui.js";
+import { mountTownCaptain } from "./standalone-town-captain.js";
 
 export function prepareSouthGateMap(source, cellSize, tileSize) {
   const area = createTownArea(source.walk, cellSize);
@@ -73,12 +74,13 @@ function createUI(lobby, area, onExit, onCharacter, onRetry, chatUI) {
   };
 }
 
-export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, look, jobs, equipment, encodeFacing, applyPeerPose, createChat, formatEmote, onCharacter, onExit, configLoader, party }) {
+export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, look, jobs, equipment, encodeFacing, applyPeerPose, createChat, formatEmote, onCharacter, onExit, configLoader, party, captain }) {
   const whisperIdentity = await createWhisperIdentity();
   const id = whisperIdentity.id, remote = new Map();
   const restoreCamera = installTownCameraGuard(lobby, area, camera, tileSize);
   let disposed = false, network = null, bootGeneration = 0, rooms = null;
   let partyUI = null;
+  let captainUI = null;
   let currentLook = look, lookSeq = 0;
   let seq = 0;
   const motionGate = createMotionGate(area.speed);
@@ -95,7 +97,8 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
   rooms = createTownRooms({lobby,root:ui.root,identity:whisperIdentity,name,
     stop:()=>{lobby.keys.clear();lobby.movePath=null;},notify:text=>chatUI.system(text)});
   const partyInvites = party ? mountTownPartyInvites({lobby,getNetwork:()=>network,getParty:()=>partyUI,system:chatUI.system,whisperTo:chatUI.whisperTo}) : null;
-  const partyReady = party ? mountStandaloneParty({...party,actions:ui.root.querySelector(".town-actions")}).then(controller => {
+  const interactionBlocked=()=>[...document.querySelectorAll('.overlay:not(.hidden)')].some(node=>node.id!=='loading'&&!(node.id==='npc-dialog'&&node.querySelector('.standalone-party')));
+  const partyReady = party ? mountStandaloneParty({...party,interactionBlocked,actions:ui.root.querySelector(".town-actions")}).then(controller => {
     if (disposed) controller?.destroy(); else partyUI = controller;
   }).catch(error => console.warn("[party] Could not mount", error.name)) : Promise.resolve();
   chatUI.system("歡迎來到南門入口廣場。請在小地圖標示的範圍內活動。");
@@ -116,6 +119,7 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
   lobby.setAvatar = (parts, nextLook, profile) => {
     if (disposed) return;
     nativeSetAvatar.call(lobby, parts, nextLook, profile);
+    captainUI?.refresh();
     if (nextLook && JSON.stringify(nextLook) !== JSON.stringify(currentLook)) {
       currentLook = nextLook; lookSeq++;
       void network?.sendLook(currentLook, lookSeq).catch(() => {});
@@ -247,11 +251,12 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
       window.removeEventListener("offline", offline); window.removeEventListener("online", online);
       void network?.close(); network = null;
       remote.clear(); chatUI.destroy(); lobby.chat = null; ui.destroy(); document.body.classList.remove("in-south-gate-town");
-      partyInvites?.destroy();partyUI?.destroy();
+      captainUI?.destroy();partyInvites?.destroy();partyUI?.destroy();
     }
     originalDestroy();
   };
   await partyReady;
+  if(!disposed&&captain)captainUI=mountTownCaptain({...captain,lobby,area,getParty:()=>partyUI});
   if (!disposed) void boot();
   return Object.freeze({ id, area, dispose: () => lobby.destroy() });
 }

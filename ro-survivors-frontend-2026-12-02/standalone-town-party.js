@@ -75,7 +75,7 @@ export function mountTownPartyInvites({lobby,getNetwork,getParty,system,whisperT
     if(data.type==="reply"){
       const entry=outgoing.get(data.inviteId);if(!entry||entry.id!==message.id)return;
       outgoing.delete(data.inviteId);
-      const status={accepted:"已接受邀請並加入隊伍",declined:"已拒絕邀請",busy:"目前已有隊伍或正在處理另一份邀請",expired:"的邀請已失效",unavailable:"未能加入，隊伍可能已滿或已出發"}[data.status];
+      const status={accepted:"已接受邀請並加入隊伍",declined:"已拒絕邀請",busy:"目前正在組隊或操作其他視窗",expired:"的邀請已失效",unavailable:"未能加入，隊伍可能已滿或已出發"}[data.status];
       system(`${message.name} ${status}。`);return;
     }
     if(seen.has(data.inviteId))return;

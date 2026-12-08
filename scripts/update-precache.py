@@ -42,6 +42,7 @@ def main():
         'standalone-tower.js',
         'standalone-tower-runtime.js',
         'standalone-town.js',
+        'standalone-town-captain.js',
         'standalone-town-network.js',
         'standalone-town-protocol.js',
         'standalone-town-camera.js',

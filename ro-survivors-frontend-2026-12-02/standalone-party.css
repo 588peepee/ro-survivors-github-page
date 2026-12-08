@@ -24,7 +24,14 @@
 .party-members strong { overflow-wrap: anywhere; }
 .party-members span { flex-shrink: 0; }
 .party-members small, .party-members .party-empty { color: #445878; font-size: 13px; }
-#npc-options .party-action, #town-party { min-height: 42px; color: #263b56; background: linear-gradient(#f9fbff, #dce6f7); }
+#npc-options .party-action, #npc-options .town-captain-action, #town-party { min-height: 42px; color: #263b56; background: linear-gradient(#f9fbff, #dce6f7); }
+#npc-options .town-captain-action.town-captain-primary { color: #fff; background: linear-gradient(#3b65ac, #2f4e85); }
+#npc-options .town-captain-action:disabled { color: #617087; background: #e3e9f4; opacity: 1; }
+#npc-options .town-captain-action:focus-visible { outline: 2px solid #385da5; outline-offset: 2px; }
+.town-captain-menu { color: #263b56; text-align: left; }
+.town-captain-menu p { margin: 0 0 10px; }
+.in-south-gate-town .town-captain-name { cursor: pointer; pointer-events: auto; }
+.in-south-gate-town .town-captain-name:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 #npc-options .party-action.party-primary { color: #fff; background: linear-gradient(#3b65ac, #2f4e85); }
 #npc-options .party-action:disabled { color: #617087; background: #e3e9f4; opacity: 1; }
 #npc-options .party-action:focus-visible { outline: 2px solid #385da5; outline-offset: 2px; }

@@ -5,7 +5,7 @@ import {consumePartyInvitation,partyInvitationURL} from "./standalone-party-invi
 const escape = value => String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 
 // Extends the native NPC dialog and town action row; no second window system.
-export async function mountStandaloneParty({actions,profile,showDialog,hideDialog,dialogRoot,optionsRoot,canStart,onStart,onError=()=>{},configLoader}) {
+export async function mountStandaloneParty({actions,profile,showDialog,hideDialog,dialogRoot,optionsRoot,canStart,onStart,onError=()=>{},interactionBlocked=()=>false,configLoader}) {
   let config;
   try {config=await (configLoader?configLoader():fetch(new URL("./standalone-party-config.json",import.meta.url)).then(r=>r.json()));}
   catch{return null;}
@@ -38,10 +38,10 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
     }catch(reason){showFailure(reason.message);return false;}
     finally{busy=false;render();}
   }
-  function leave(){client?.close();client=null;room=null;error="";updateButton();render();}
+  function leaveParty(){client?.close();client=null;room=null;error="";updateButton();render();}
   function receiveInvitation(){
     const invitation=consumePartyInvitation();if(!invitation)return;
-    code=invitation;invited=true;opened=true;notice="";
+    code=invitation;invited=true;opened=!interactionBlocked();notice="";
     error=client?"目前已有隊伍，請先離開隊伍，再接受新的邀請。":"";render();
   }
   async function shareInvitation(){
@@ -75,9 +75,9 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
         run:()=>{const ready=!me?.ready;client.setProfile(profile());client.ready(ready);}},
         {label:navigator.share?"分享邀請連結":"複製邀請連結",key:"share",run:()=>void shareInvitation()},
         ...leader?[{label:"出發",primary:true,key:"start",disabled:!ready||connection!=="online",run:()=>client.start()}]:[],
-        {label:"離開隊伍",key:"leave",run:leave},{label:"返回南門",key:"close",run:closeDialog}];
+        {label:"離開隊伍",key:"leave",run:leaveParty},{label:"返回南門",key:"close",run:closeDialog}];
     }
-    showDialog("三人組隊",html,buttons);
+    showDialog("組隊",html,buttons);
     const input=dialogRoot()?.querySelector("#party-room-code");
     if(input){input.disabled=busy;input.oninput=()=>{code=input.value.trim().toUpperCase();};input.onkeydown=event=>{if(event.key==="Enter"){event.preventDefault();code=input.value.trim().toUpperCase();void enter(true);}};}
     const current=dialogRoot()?.querySelector("#party-current-code");if(current)current.onclick=()=>current.select();
@@ -91,10 +91,14 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
   window.addEventListener("hashchange",receiveInvitation);receiveInvitation();
   return Object.freeze({
     get room(){return room;},
-    get busy(){return busy||starting||destroyed;},
+    get working(){return busy||starting||destroyed;},
+    get busy(){return busy||starting||destroyed||interactionBlocked();},
+    open(){if(destroyed)return;opened=true;render();},
+    hide(){opened=false;},
+    leave(){if(busy||starting||destroyed)return false;opened=false;leaveParty();return true;},
     async ensureRoom(){if(!client)await enter(false);return room;},
     async joinInvitation(value){
-      if(client||busy||starting||destroyed)return false;
+      if(client||busy||starting||destroyed||interactionBlocked())return false;
       code=value;opened=true;invited=true;return await enter(true);
     },
     editingCharacter(){if(client&&room?.phase==="lobby")client.ready(false);},
