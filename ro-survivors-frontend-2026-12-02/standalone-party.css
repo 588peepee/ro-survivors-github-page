@@ -17,6 +17,8 @@
 #npc-options .party-action:focus-visible { outline: 2px solid #385da5; outline-offset: 2px; }
 body.in-standalone-party-battle #lobby-chat { zoom: 1; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 132px + var(--kb, 0px)); }
 body.in-standalone-party-battle #chat-log { color: #263b56; }
+body.in-standalone-party-battle .chat-tab.on.party,
+body.in-standalone-party-battle .chat-ch.party { color: #fff; background: linear-gradient(#2b7a54, #20623f); }
 body.in-standalone-party-battle #chat-input,
 body.in-standalone-party-battle #chat-channel,
 body.in-standalone-party-battle #chat-emote { min-height: 42px; }
