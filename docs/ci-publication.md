@@ -35,6 +35,8 @@
 - **fork 有自己的修改，尚未包含正式版**：像 **Sync fork** 一樣合併上游正式版。有衝突時停止，不覆寫任何修改。只有直接 fork 自主專案的儲存庫才會自動合併。
 - **正式版更新了 `.github/workflows`**：GitHub 不允許內建權杖寫入新的 workflow 變更時，Auto Sync 會停下並提示按一次 **Sync fork → Update branch**。
 
+需要 fork 擁有者處理的狀況（衝突、workflow 更新被拒、不是直接 fork 自主專案），同一個上游正式版加上同一個 fork 版本只失敗一次，因此只寄一封失敗通知。這筆紀錄存在 Actions 快取；之後的排程查到紀錄就不下載、不同步，結果顯示成功，並在摘要寫「等待你處理」。擁有者更新自己的分支、或上游發布新版本後，會重新嘗試。快取被清除時會再通知一次。網路或 GitHub 暫時故障不算在內，下一次排程會照常重試。手動執行 Auto Sync 一律完整重試。
+
 fork 的 `main` 有 Push（包括按 Sync fork）時，遊戲內容有變就會部署。從預設分支手動執行 Auto Sync 也會補跑 Pages 檢查，讓先前部署失敗的使用者用同一個按鈕重試；內容未變時不部署。
 
 從非預設分支手動執行 Auto Sync 是驗證模式，只更新 `codex/sync-validation`，並跑 Pages 檢查，不部署網站。

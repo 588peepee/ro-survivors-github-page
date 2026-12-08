@@ -100,6 +100,7 @@ Auto Sync 啟用後，約每 20 分鐘會檢查一次（GitHub 排程可能延�
 - **找不到 Run workflow**：確認 Actions 已啟用，並在左側選擇 **Auto Sync**。
 - **部署失敗**：點開失敗紀錄查看原因；修正後，再執行一次 **Auto Sync → Run workflow**。若訊息指出 `published` 分支不允許部署，表示 fork 還是舊版同步工具，先照上方「已經有舊 fork？」更新一次。
 - **Auto Sync 提示「更新了自動化設定」**：GitHub 不允許自動流程替你更新 workflow 檔。到 **Code → Sync fork → Update branch** 更新一次即可。
+- **Auto Sync 顯示「等待你處理」**：同一個正式版需要你處理（衝突、workflow 更新）時，只會失敗並寄通知一次，之後的排程顯示成功並在摘要提醒。按 **Sync fork** 處理後就會恢復。
 - **網站暫時顯示 404**：確認 deploy 已成功，等幾分鐘後再從 **Settings → Pages → Visit site** 開啟。
 
 其他情況見[發布與同步說明](docs/ci-publication.md)。

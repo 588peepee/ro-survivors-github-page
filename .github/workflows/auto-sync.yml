@@ -44,6 +44,7 @@ jobs:
           elif result=$(gh api "repos/$GITHUB_REPOSITORY/compare/Unknown-ai-game:main...${GITHUB_REPOSITORY%%/*}:$SYNC_BRANCH?per_page=1" --jq .status 2>/dev/null); then
             status=$result
           fi
+          echo "release=$release" >> "$GITHUB_OUTPUT"
           if [ "$status" = identical ] || [ "$status" = ahead ]; then
             echo "$SYNC_BRANCH already includes the upstream release ($status); nothing to download."
             echo "needed=false" >> "$GITHUB_OUTPUT"
@@ -51,25 +52,63 @@ jobs:
             echo "Upstream release check: $status; running the full sync."
             echo "needed=true" >> "$GITHUB_OUTPUT"
           fi
+      # A stuck sync (conflict, workflow-file refusal) fails once per upstream
+      # release and fork revision. Later scheduled runs find this marker and
+      # stay green instead of emailing the fork owner every 20 minutes.
+      - name: Look for an earlier report of this blocked release
+        id: reported
+        if: >-
+          steps.check.outputs.needed == 'true' && steps.check.outputs.release != '' &&
+          github.event_name == 'schedule'
+        uses: actions/cache/restore@v6
+        with:
+          path: .auto-sync-blocked
+          key: auto-sync-blocked-${{ steps.check.outputs.release }}-${{ github.sha }}
+          lookup-only: true
+      - name: Wait for the fork owner
+        if: steps.reported.outputs.cache-hit == 'true'
+        run: |
+          message="上游正式版 ${RELEASE:0:7} 需要你手動處理，先前已通知過一次。請到 Code → Sync fork → Update branch 更新；處理完或上游發布新版本後會再自動檢查。"
+          echo "$message"
+          printf '### Auto Sync 等待你處理\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          RELEASE: ${{ steps.check.outputs.release }}
       - name: Check out the fork
-        if: steps.check.outputs.needed == 'true'
+        if: steps.check.outputs.needed == 'true' && steps.reported.outputs.cache-hit != 'true'
         uses: actions/checkout@v6
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
       - name: Set up Node.js
-        if: steps.check.outputs.needed == 'true'
+        if: steps.check.outputs.needed == 'true' && steps.reported.outputs.cache-hit != 'true'
         uses: actions/setup-node@v6
         with:
           node-version: '24'
       - name: Update from the upstream release
         id: sync
-        if: steps.check.outputs.needed == 'true'
+        if: steps.check.outputs.needed == 'true' && steps.reported.outputs.cache-hit != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RO_SYNC_BRANCH: ${{ env.SYNC_BRANCH }}
           RO_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: node scripts/sync-release.mjs
+      - name: Prepare the blocked-release marker
+        if: >-
+          failure() && steps.sync.outputs.needs_player == 'true' &&
+          steps.check.outputs.release != '' && env.SYNC_BRANCH == github.event.repository.default_branch
+        run: |
+          mkdir -p .auto-sync-blocked
+          echo "$RELEASE" > .auto-sync-blocked/release
+        env:
+          RELEASE: ${{ steps.check.outputs.release }}
+      - name: Remember that the fork owner was told
+        if: >-
+          failure() && steps.sync.outputs.needs_player == 'true' &&
+          steps.check.outputs.release != '' && env.SYNC_BRANCH == github.event.repository.default_branch
+        uses: actions/cache/save@v6
+        with:
+          path: .auto-sync-blocked
+          key: auto-sync-blocked-${{ steps.check.outputs.release }}-${{ github.sha }}
       # Pushes made with the workflow token do not start other workflows.
       - name: Run the Pages deployment
         if: >-

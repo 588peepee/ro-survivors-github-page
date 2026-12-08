@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {mkdirSync,mkdtempSync,writeFileSync,readFileSync,rmSync} from "node:fs";
+import {existsSync,mkdirSync,mkdtempSync,writeFileSync,readFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {execFileSync} from "node:child_process";
+import {execFileSync,spawnSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
 import {publishRelease,releaseReadiness} from "../scripts/publish-release.mjs";
 import {syncRelease,githubMergeUpstream,VALIDATION_BRANCH} from "../scripts/sync-release.mjs";
 import {GAME_DIRECTORY} from "../scripts/game-content.mjs";
@@ -218,4 +219,37 @@ test("the Sync fork merge runs only for direct forks of upstream and reports con
   }
   await assert.rejects(githubMergeUpstream("a/fork","main",mergeRequests({merge:{status:409,ok:false,data:{message:"conflict"}}}).request),/衝突/);
   await assert.rejects(githubMergeUpstream("a/fork","main",mergeRequests({merge:{status:422,ok:false,data:{message:"refusing to allow a GitHub App to create or update workflow"}}}).request),/更新了自動化設定/);
+});
+
+test("only problems the fork owner must fix are reported once instead of on every run",async()=>{
+  await withFork(async({upstream,checkout,commit,customize,origin})=>{
+    customize();
+    commit("released B");
+    const blocked=await syncRelease({cwd:checkout,upstream,branch:"main",defaultBranch:"main"}).catch(error=>error);
+    assert.equal(blocked.needsPlayer,true);
+    for(const merge of [{status:409,ok:false,data:{message:"conflict"}},{status:422,ok:false,data:{message:"refusing to allow a GitHub App to create or update workflow"}}]){
+      const error=await githubMergeUpstream("a/fork","main",mergeRequests({merge}).request).catch(error=>error);
+      assert.equal(error.needsPlayer,true);
+    }
+    const notDirect=await githubMergeUpstream("a/fork","main",mergeRequests({parent:"someone/else"}).request).catch(error=>error);
+    assert.equal(notDirect.needsPlayer,true);
+    const outage=await githubMergeUpstream("a/fork","main",mergeRequests({merge:{status:502,ok:false,data:{message:"Bad gateway"}}}).request).catch(error=>error);
+    assert.equal(outage.needsPlayer,undefined);
+    const unreachable=await syncRelease({cwd:checkout,upstream:join(origin,"missing"),branch:"main",defaultBranch:"main"}).catch(error=>error);
+    assert.ok(unreachable instanceof Error);
+    assert.equal(unreachable.needsPlayer,undefined);
+  });
+});
+
+test("the sync runner fails a transient error without marking it as reported",()=>{
+  const directory=mkdtempSync(join(tmpdir(),"ro-sync-runner-"));
+  try{
+    const output=join(directory,"outputs"),summary=join(directory,"summary");
+    const result=spawnSync(process.execPath,[fileURLToPath(new URL("../scripts/sync-release.mjs",import.meta.url))],{
+      cwd:directory,encoding:"utf8",env:{...process.env,GITHUB_OUTPUT:output,GITHUB_STEP_SUMMARY:summary,RO_SYNC_BRANCH:"main",RO_DEFAULT_BRANCH:"main"},
+    });
+    assert.equal(result.status,1);
+    assert.equal(existsSync(output) && readFileSync(output,"utf8").includes("needs_player=true"),false);
+    assert.match(readFileSync(summary,"utf8"),/Auto Sync 沒有完成/);
+  }finally{rmSync(directory,{recursive:true,force:true});}
 });

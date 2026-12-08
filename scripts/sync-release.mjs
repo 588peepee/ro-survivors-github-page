@@ -10,12 +10,20 @@ export const UPSTREAM_RELEASE_BRANCH="main";
 // A manual run from any other branch rehearses the sync here, never on main.
 export const VALIDATION_BRANCH="codex/sync-validation";
 
+// Errors only the fork owner can resolve. Auto Sync reports each one once per
+// upstream release and fork revision instead of failing every scheduled run.
+export function needsPlayer(message){
+  const error=new Error(message);
+  error.needsPlayer=true;
+  return error;
+}
+
 const SYNC_FORK_HINT="請到自己 fork 的 Code → Sync fork → Update branch 更新一次（有衝突時先處理，不要選 Discard commits），之後 Auto Sync 會恢復自動更新。";
 
 function pushFailure(error){
   const detail=`${error.stderr??""}${error.message??""}`;
   if(/workflows?`? permission|refusing to allow/i.test(detail)){
-    return new Error(`這次正式版更新了自動化設定（.github/workflows），GitHub 不允許 Auto Sync 代為寫入。${SYNC_FORK_HINT}`);
+    return needsPlayer(`這次正式版更新了自動化設定（.github/workflows），GitHub 不允許 Auto Sync 代為寫入。${SYNC_FORK_HINT}`);
   }
   return new Error(`無法更新自己的分支：${detail.trim()}`);
 }
@@ -36,7 +44,7 @@ export async function syncRelease({cwd=process.cwd(),branch,defaultBranch,upstre
     catch(error){throw pushFailure(error);}
   };
   if(found.status===2){
-    if(branch===defaultBranch)throw new Error(`找不到預設分支 ${branch}，停止同步。`);
+    if(branch===defaultBranch)throw needsPlayer(`找不到預設分支 ${branch}，停止同步。`);
     push();
     return {updated:true,sha:target,branch,reason:`已建立驗證分支 ${branch}，內容為上游正式版。`};
   }
@@ -51,7 +59,7 @@ export async function syncRelease({cwd=process.cwd(),branch,defaultBranch,upstre
     return {updated:true,sha:target,branch,reason:`已把 ${branch} 更新到上游正式版 ${target}。`};
   }
   if(branch!==defaultBranch || !mergeUpstream){
-    throw new Error(`${branch} 有自己的修改，無法直接快轉到上游正式版。${SYNC_FORK_HINT}`);
+    throw needsPlayer(`${branch} 有自己的修改，無法直接快轉到上游正式版。${SYNC_FORK_HINT}`);
   }
   const merged=await mergeUpstream(branch);
   return {updated:true,sha:merged.sha??null,branch,reason:`${branch} 有自己的修改，已像 Sync fork 一樣合併上游正式版。`};
@@ -73,10 +81,10 @@ export async function githubMergeUpstream(repository,branch,request=github){
   const repo=await request("GET",`/repos/${repository}`);
   if(!repo.ok)throw new Error(`GitHub HTTP ${repo.status} while reading this fork`);
   if(repo.data?.parent?.full_name?.toLowerCase()!==UPSTREAM_REPOSITORY.toLowerCase()){
-    throw new Error(`${branch} 有自己的修改，而且這個 fork 不是直接 fork 自 ${UPSTREAM_REPOSITORY}，Auto Sync 不會自動合併。${SYNC_FORK_HINT}`);
+    throw needsPlayer(`${branch} 有自己的修改，而且這個 fork 不是直接 fork 自 ${UPSTREAM_REPOSITORY}，Auto Sync 不會自動合併。${SYNC_FORK_HINT}`);
   }
   const result=await request("POST",`/repos/${repository}/merge-upstream`,{branch});
-  if(result.status===409)throw new Error(`${branch} 的修改和上游正式版有衝突，Auto Sync 不會覆蓋。${SYNC_FORK_HINT}`);
+  if(result.status===409)throw needsPlayer(`${branch} 的修改和上游正式版有衝突，Auto Sync 不會覆蓋。${SYNC_FORK_HINT}`);
   if(!result.ok){
     const message=result.data?.message??"";
     if(/workflow/i.test(message))throw pushFailure({message});
@@ -98,7 +106,9 @@ if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url))
     if(process.env.GITHUB_OUTPUT)appendFileSync(process.env.GITHUB_OUTPUT,`updated=${result.updated}\n`);
   }catch(error){
     console.error(error.message);
-    if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,`### Auto Sync 沒有完成\n\n${error.message}\n`);
+    if(process.env.GITHUB_OUTPUT && error.needsPlayer)appendFileSync(process.env.GITHUB_OUTPUT,"needs_player=true\n");
+    const followUp=error.needsPlayer?"\n\n同一個正式版只會通知這一次；排程會安靜等待，直到你更新自己的分支或上游發布新版本。":"";
+    if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,`### Auto Sync 沒有完成\n\n${error.message}${followUp}\n`);
     process.exitCode=1;
   }
 }
