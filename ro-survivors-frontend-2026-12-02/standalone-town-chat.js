@@ -52,7 +52,7 @@ export function createNativeTownChat({ lobby, createChat, getNetwork, name, form
   });
   const { root, input, log, form } = chat;
   root.lang = "zh-Hant";
-  root.setAttribute("aria-label", "南門聊天室");
+  root.setAttribute("aria-label", "南門組隊聊天");
   input.maxLength = MAX_CHAT_LENGTH;
   input.setAttribute("aria-label", "聊天訊息");
   log.setAttribute("role", "log");
