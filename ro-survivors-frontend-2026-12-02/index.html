@@ -43,6 +43,7 @@
     <link rel="stylesheet" href="./standalone-splash.css">
     <link rel="stylesheet" href="./standalone-town.css">
   <link rel="stylesheet" href="./standalone-town-rooms.css">
+    <link rel="stylesheet" href="./standalone-party.css">
   </head>
   <body>
     <!-- Cloudflare no cifra los correos de la página (su script no corre en la ventana del aviso legal del juego) -->
@@ -479,6 +480,21 @@
           <button class="ro-btn stg-go hidden" id="stg-skip">Saltar historia</button>
           <button class="ro-btn stg-go hidden" id="stg-story">Historia</button>
           <button class="ro-btn primary stg-go" id="stg-go">Partir</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="special-dungeons" class="overlay hidden">
+      <div class="ro-window stages-window special-dungeons-window">
+        <div class="ro-title" id="sd-title"></div>
+        <div class="ro-body stages-body">
+          <div class="stg-side"><div id="sd-note" class="stg-gs"></div><div id="sd-list" class="stg-list"></div></div>
+          <div id="sd-detail" class="stg-detail"></div>
+        </div>
+        <div class="btn-row pad">
+          <button class="ro-btn" id="sd-close"></button>
+          <span class="spacer"></span>
+          <button class="ro-btn primary stg-go" id="sd-go"></button>
         </div>
       </div>
     </div>
