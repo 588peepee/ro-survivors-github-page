@@ -5,12 +5,12 @@ import {consumePartyInvitation,partyInvitationURL} from "./standalone-party-invi
 const escape = value => String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 
 // Extends the native NPC dialog and town action row; no second window system.
-export async function mountStandaloneParty({actions,profile,showDialog,hideDialog,dialogRoot,optionsRoot,canStart,onStart,onError=()=>{},interactionBlocked=()=>false,configLoader,describeTrip=null,stageName=null,chooseTrip=null,pendingRun=()=>null,abandonRun=null,onChange=()=>{}}) {
+export async function mountStandaloneParty({actions,profile,showDialog,hideDialog,dialogRoot,optionsRoot,canStart,onStart,onError=()=>{},interactionBlocked=()=>false,configLoader,describeTrip=null,stageName=null,chooseTrip=null,pendingRun=()=>null,abandonRun=null,onChange=()=>{},resume=null}) {
   let config;
   try {config=await (configLoader?configLoader():fetch(new URL("./standalone-party-config.json",import.meta.url)).then(r=>r.json()));}
-  catch{return null;}
-  if(config?.enabled!==true)return null;
-  try{partyServerURL(config.serverUrl);}catch{return null;}
+  catch{resume?.close();return null;}
+  if(config?.enabled!==true){resume?.close();return null;}
+  try{partyServerURL(config.serverUrl);}catch{resume?.close();return null;}
   let client=null,room=null,opened=false,destroyed=false,starting=false,busy=false,code="",error="",connection="connecting",invited=false,notice="",more=false,focusMore=false,confirming=false;
   const button=document.createElement("button");button.id="town-party";button.type="button";button.className="ro-btn";button.textContent="組隊";
   actions.insertBefore(button,actions.querySelector("#town-exit"));
@@ -37,20 +37,28 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
   }
   const updateButton=()=>{button.textContent=room?`組隊 ${room.members.length}/${PARTY_LIMIT}`:"組隊";changed();};
   function showFailure(reason){error=partyErrorText(reason);if(!destroyed)render();else onError(error);}
+  const handlers={
+    onRoom:value=>{room=value;updateButton();render();},
+    onStatus:value=>{connection=value;changed();render();},onError:showFailure,
+    onStart:value=>{
+      if(destroyed||starting)return;
+      const blocked=canStart(value.trip);
+      if(blocked){error=blocked;client?.close();client=null;room=null;updateButton();render();return;}
+      starting=true;opened=false;hideDialog();changed();onStart(client,value);
+    },
+  };
+  // After a party battle the same connection comes back here: the team stays
+  // together in the lobby and can ready up for another run.
+  if(resume&&!resume.closed&&resume.room){
+    client=resume;room=resume.room;
+    notice="戰鬥結束，隊伍仍保留。全員準備後，由隊長再次出發。";
+    resume.rebind(handlers);updateButton();
+  }else resume?.close();
   async function enter(join,trip=PARTY_DEFAULT_TRIP){
     if(busy||client||destroyed)return false;
     busy=true;error="";notice="";render();
     try{
-      const next=await openParty({serverUrl:config.serverUrl,profile:profile(),code:join?code:null,trip,
-        onRoom:value=>{room=value;updateButton();render();},
-        onStatus:value=>{connection=value;changed();render();},onError:showFailure,
-        onStart:value=>{
-          if(destroyed||starting)return;
-          const blocked=canStart(value.trip);
-          if(blocked){error=blocked;client?.close();client=null;room=null;updateButton();render();return;}
-          starting=true;opened=false;hideDialog();changed();onStart(client,value);
-        },
-      });
+      const next=await openParty({serverUrl:config.serverUrl,profile:profile(),code:join?code:null,trip,...handlers});
       if(destroyed){next.close();return;}
       client=next;room=next.room;invited=false;more=false;updateButton();return true;
     }catch(reason){showFailure(reason.message);return false;}
@@ -97,7 +105,7 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
       }},
     ]);
   }
-  function leaveParty(){client?.close();client=null;room=null;error="";more=false;updateButton();render();}
+  function leaveParty(){client?.close();client=null;room=null;error="";notice="";more=false;updateButton();render();}
   function receiveInvitation(){
     const invitation=consumePartyInvitation();if(!invitation)return;
     code=invitation;invited=true;opened=!interactionBlocked();notice="";

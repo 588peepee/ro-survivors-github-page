@@ -396,6 +396,18 @@ try{
   for(const person of people){if(!await person.page.locator('#chat-tabs .general').isVisible())await person.page.locator('#chat-toggle').click();await person.page.locator('#chat-tabs .general').click();await person.page.locator('#chat-log .chat-line.general').filter({hasText:'出團公開發話驗證'}).waitFor();}
   report.publicChatHistoryOnReturn=true;
   report.returnToTown=true;
+  // The team survives the battle: same three members back in the lobby, nobody ready,
+  // the leader still leads and can take everyone out again.
+  for(const person of people){
+    await person.page.waitForFunction(()=>document.querySelector('#town-party-window .pw-heading')?.textContent==='組隊 3/3'&&document.querySelectorAll('#town-party-window .pw-state[data-state="ready"]').length===0,null,{timeout:15000});
+    assert.deepEqual(await person.page.locator('#town-party-window .pw-name').evaluateAll(nodes=>nodes.map(node=>node.firstChild.textContent)),people.map(p=>p.name));
+    await person.page.locator('#chat-log .chat-line').filter({hasText:'隊伍仍保留'}).first().waitFor({state:'attached'});
+  }
+  for(const person of people){await openPartyUI(person);await person.page.waitForFunction(()=>{const b=document.querySelector('[data-party-action="ready"]');return b&&!b.disabled;});await person.page.locator('[data-party-action="ready"]').click();}
+  await a.page.waitForFunction(()=>!document.querySelector('[data-party-action="start"]')?.disabled);
+  await a.page.locator('[data-party-action="start"]').click();
+  for(const person of people)await person.page.waitForFunction(()=>{const w=window.__partyTest.world();return w?.coop?.started&&w.coop.mates.size===2&&w.state!=="over";},null,{timeout:60000});
+  report.teamKeptAfterBattle=true;
   assert.deepEqual(report.battleDestinations,[battleURL.replace(/^http/,"ws")+"/socket"]);
   assert.deepEqual(report.errors,[]);report.ok=true;
 }catch(error){

@@ -146,7 +146,7 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
         const previous=candidate.ws;
         member=candidate;member.ws=ws;member.disconnectedAt=0;member.lastSeenAt=now();
         if(previous&&previous!==ws)previous.close(4001,"replaced");
-        clearTimeout(helloTimer);send(member,{t:"welcome",me:member.mid,room:view(room),reconnectMs});announce(room);return;
+        clearTimeout(helloTimer);send(member,{t:"welcome",me:member.mid,room:view(room),reconnectMs,again:true});announce(room);return;
       }
       if(member.ws!==ws){ws.close(4001,"replaced");return;}
       if(limited(`messages:${member.token}`,1,240,1000) || limited(`bytes:${member.token}`,raw.length,2097152,1000)){ws.close(1008,"rate limit");return;}
@@ -194,6 +194,19 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
       if(packet.t==="chat"){
         const text=partyText(packet.text,160);if(!text || limited(`chat:${member.token}`,1,1,900))return reject("chat_wait");
         const message={t:"chat",id:member.mid,name:member.profile.name,text};broadcast(room,message);return;
+      }
+      // A finished match returns the same party to the lobby, so the team can
+      // ready up and go again instead of disbanding.
+      if(packet.t==="lobby"){
+        if(room.phase==="running")return reject("not_finished");
+        member.running=false;
+        if(room.phase==="finished"){
+          room.phase="lobby";room.run=null;room.final=null;room.loot.clear();
+          if(!live(room.members.get(room.leader))){const next=[...room.members.values()].find(live);if(next)room.leader=next.mid;}
+          room.host=room.leader;
+          for(const other of room.members.values()){other.ready=false;other.running=false;}
+        }
+        announce(room);return;
       }
       if(room.phase!=="lobby")return reject("already_running");
       if(packet.t==="profile"){

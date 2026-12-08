@@ -135,3 +135,24 @@ test("cached legacy clients cannot mix rules with updated parties",async t=>{
   const current=await request(base,"/rooms",{profile:profile("新版")});assert.equal(current.v,PARTY_VERSION);
   assert.equal((await request(base,`/rooms/${current.code}/join`,{v:1,profile:profile("舊版")})).error,"upgrade_required");
 });
+
+test("a finished room returns to the lobby for the same team, and a running room cannot",async t=>{
+  const app=createPartyServer(),base=await app.listen();t.after(()=>app.close());
+  const clean=c=>({code:c.code,mid:c.mid,token:c.token});
+  const owner=await request(base,"/rooms",{profile:profile("甲")}),second=await request(base,`/rooms/${owner.code}/join`,{profile:profile("乙")});
+  const a=await connect(base,clean(owner)),b=await connect(base,clean(second));
+  assert.equal(a.messages.find(m=>m.t==="welcome").again,true);
+  for(const [peer,mid] of [[a,1],[b,2]]){const ready=peer.next(m=>m.t==="room"&&m.room.members.find(x=>x.mid===mid).ready);peer.send({t:"ready",ready:true});await ready;}
+  const started=b.next(m=>m.t==="start");a.send({t:"start"});const firstRun=(await started).room.run;
+  for(const peer of [a,b]){const joined=peer.next(m=>m.t==="runWelcome");peer.send({t:"runReady"});await joined;}
+  let error=b.next(m=>m.t==="error");b.send({t:"lobby"});assert.equal((await error).error,"not_finished");
+  const finished=b.next(m=>m.t==="room"&&m.room.phase==="finished");a.send({t:"run",d:{k:"over",win:false}});await finished;
+  const lobby=b.next(m=>m.t==="room"&&m.room.phase==="lobby");a.send({t:"lobby"});
+  const room=(await lobby).room;
+  assert.equal(room.run,null);assert.equal(room.leader,1);assert.deepEqual(room.members.map(m=>[m.mid,m.ready]),[[1,false],[2,false]]);
+  // The other member returning later is harmless, and the free slot reopens.
+  const again=a.next(m=>m.t==="room"&&m.room.phase==="lobby");b.send({t:"lobby"});await again;
+  assert.equal((await request(base,`/rooms/${owner.code}/join`,{profile:profile("丙")})).status,201);
+  for(const [peer,mid] of [[a,1],[b,2]]){const ready=peer.next(m=>m.t==="room"&&m.room.members.find(x=>x.mid===mid).ready);peer.send({t:"ready",ready:true});await ready;}
+  error=a.next(m=>m.t==="error");a.send({t:"start"});assert.equal((await error).error,"not_ready","the newcomer is not ready yet");
+});
