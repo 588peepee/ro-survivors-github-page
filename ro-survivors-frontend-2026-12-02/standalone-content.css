@@ -158,29 +158,13 @@
   }
 }
 
-/* 特殊副本 NPC: dungeon picker above the Ms008 challenge details. */
-.special-dungeon-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0 0 10px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--ro-line);
-}
-.special-dungeon-tab {
-  margin: 0;
-  padding: 4px 12px;
-  border: 1px solid var(--ro-border);
-  border-radius: 6px;
-  background: var(--ro-panel-2);
-  color: var(--ro-text);
-  font: inherit;
-  font-size: var(--fs-md);
-  font-weight: 600;
-  cursor: default;
-}
-.special-dungeon-tab.active {
-  background: var(--ro-blue-2);
-  border-color: var(--ro-blue-3);
-  color: #fff;
-}
+/* 特殊副本 NPC: same two-column picker as the expedition captain. */
+.special-dungeons-window .sd-rules { margin: 0; padding-left: 18px; font-size: var(--fs-md); line-height: 1.5; }
+.special-dungeons-window .sd-rules li { margin: 2px 0; }
+.special-dungeons-window .sd-prize { display: flex; align-items: center; gap: 10px; font-size: var(--fs-md); }
+.special-dungeons-window .sd-prize .stg-loot.card { flex: none; width: 44px; height: 62px; padding: 0; overflow: hidden; }
+.special-dungeons-window .sd-prize .stg-loot.card img { width: 100%; height: 100%; object-fit: cover; image-rendering: auto; }
+.special-dungeons-window .sd-claimed { display: block; margin-top: 2px; color: var(--ro-blue-2); font-weight: 700; }
+.special-dungeons-window .diff-bank { justify-content: flex-start; margin-top: 0; }
+.special-dungeons-window .diff-note { display: block; margin-top: 6px; }
+body.pad-nav #sd-close { display: none; }
