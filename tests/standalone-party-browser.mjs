@@ -5,6 +5,7 @@ import {existsSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {chromium} from "playwright";
 import {createPartyServer} from "../server/party-server.mjs";
+import {runPartyHealingChecks} from "./fixtures/party-healing-checks.mjs";
 import {townRealtimeFixture} from "./fixtures/town-realtime.mjs";
 import {PARTY_VERSION} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 
@@ -145,6 +146,7 @@ try{
   report.partySpeedAndSkipAbsent=true;report.nativeTownChat=true;
   report.partyChatUsesBattleService=true;
   for(const person of people)await person.page.evaluate(()=>{const w=window.__partyTest.world();w.spawn=()=>{};for(const weapon of w.weapons)weapon.timer=99999;});
+  await runPartyHealingChecks(people,report);
   let host=await hostOf(people);
   const bossId=await host.page.evaluate(()=>{const w=window.__partyTest.world(),id=w.script.bosses.at(-1).id;w.mvpUntil=w.time+window.__partyTest.mvpDuration();w.spawnBoss(id,w.player.x+320,w.player.y+160);return id;});
   await host.page.waitForFunction(id=>window.__partyTest.world().enemies.some(e=>e.def.id===id&&e.nid),bossId);
