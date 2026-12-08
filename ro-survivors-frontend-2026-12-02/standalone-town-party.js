@@ -86,7 +86,7 @@ export function mountTownPartyInvites({lobby,getNetwork,getParty,system,whisperT
     if(Date.now()-(receivedAt.get(message.id)??0)<10000){void reply(invitation,"busy");return;}
     receivedAt.set(message.id,Date.now());if(receivedAt.size>500)receivedAt.delete(receivedAt.keys().next().value);
     incoming=invitation;panel.hidden=false;
-    text.textContent=`${message.name} 邀請你前往普隆德拉原野。`;
+    text.textContent=`${message.name} 邀請你加入隊伍。`;
     note.textContent="使用你目前的角色入隊。邀請 60 秒內有效；入隊後準備，由隊長出發。";
     system(`${message.name} 傳來組隊邀請，請在邀請視窗接受或拒絕。`);
   }

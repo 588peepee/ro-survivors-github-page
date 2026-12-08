@@ -33,7 +33,14 @@ test("three-player room enforces admission, ready state, host authority and live
   const c=await connect(base,clean(third));
   assert.equal((await request(base,`/rooms/${owner.code}/join`,{profile:profile("第四人")})).error,"full");
   assert.equal(JSON.stringify(a.messages).includes(owner.token),false);
-  let error=a.next(m=>m.t==="error");a.send({t:"start"});assert.equal((await error).error,"not_ready");
+  // Only the leader changes the trip; a change clears everyone's readiness.
+  let error=b.next(m=>m.t==="error");b.send({t:"trip",trip:{stage:"sewer",diff:{count:1,damage:1,hp:1,speed:1,events:1}}});assert.equal((await error).error,"leader_only");
+  error=a.next(m=>m.t==="error");a.send({t:"trip",trip:{stage:"pyramid",diff:{count:1,damage:1,hp:1,speed:1,events:1}}});assert.equal((await error).error,"bad_trip");
+  {const ready=b.next(m=>m.t==="room"&&m.room.members.find(x=>x.mid===2).ready);b.send({t:"ready",ready:true});await ready;}
+  const moved=c.next(m=>m.t==="room"&&m.room.trip.stage==="sewer");a.send({t:"trip",trip:{stage:"sewer",diff:{count:2,damage:1,hp:1.5,speed:1,events:1}}});
+  const room=(await moved).room;assert.deepEqual(room.trip,{stage:"sewer",diff:{count:2,damage:1,hp:1.5,speed:1,events:1,pace:1}});
+  assert.equal(room.members.some(member=>member.ready),false);
+  error=a.next(m=>m.t==="error");a.send({t:"start"});assert.equal((await error).error,"not_ready");
   error=b.next(m=>m.t==="error");b.send({t:"start"});assert.equal((await error).error,"leader_only");
   for(const peer of [a,b,c]){const ready=peer.next(m=>m.t==="room"&&m.room.members.find(x=>x.mid===(peer===a?1:peer===b?2:3)).ready);peer.send({t:"ready",ready:true});await ready;}
   const started=a.next(m=>m.t==="start");a.send({t:"start"});await started;

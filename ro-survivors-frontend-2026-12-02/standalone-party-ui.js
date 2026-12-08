@@ -5,7 +5,7 @@ import {consumePartyInvitation,partyInvitationURL} from "./standalone-party-invi
 const escape = value => String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 
 // Extends the native NPC dialog and town action row; no second window system.
-export async function mountStandaloneParty({actions,profile,showDialog,hideDialog,dialogRoot,optionsRoot,canStart,onStart,onError=()=>{},interactionBlocked=()=>false,configLoader}) {
+export async function mountStandaloneParty({actions,profile,showDialog,hideDialog,dialogRoot,optionsRoot,canStart,onStart,onError=()=>{},interactionBlocked=()=>false,configLoader,describeTrip=null,stageName=null,chooseTrip=null}) {
   let config;
   try {config=await (configLoader?configLoader():fetch(new URL("./standalone-party-config.json",import.meta.url)).then(r=>r.json()));}
   catch{return null;}
@@ -38,6 +38,24 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
     }catch(reason){showFailure(reason.message);return false;}
     finally{busy=false;render();}
   }
+  const tripName=trip=>{try{return stageName?.(trip.stage)||"遠征地圖";}catch{return "遠征地圖";}};
+  function tripSummary(trip){
+    let html=null;try{html=describeTrip?.(trip);}catch{}
+    return html||`<strong>${escape(tripName(trip))}</strong>`;
+  }
+  // The leader reuses the native stage picker and difficulty dialog; the room
+  // service resets readiness whenever the trip changes.
+  function pickTrip(){
+    if(!chooseTrip||!client||!room||room.phase!=="lobby"||room.leader!==client.me||busy||starting||destroyed)return;
+    opened=false;hideDialog();let settled=false;
+    const back=()=>{if(settled||destroyed)return false;settled=true;opened=true;return true;};
+    chooseTrip(trip=>{
+      if(!back())return;
+      if(client&&room?.phase==="lobby"&&room.leader===client.me&&client.setTrip(trip))notice="已更新地圖與難度，請所有隊員重新準備。";
+      else error="目前無法更改地圖，請確認戰鬥連線後再試。";
+      render();
+    },()=>{if(back())render();});
+  }
   function leaveParty(){client?.close();client=null;room=null;error="";updateButton();render();}
   function receiveInvitation(){
     const invitation=consumePartyInvitation();if(!invitation)return;
@@ -48,7 +66,7 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
     if(!room)return;
     const url=partyInvitationURL(document.baseURI,room.code);
     try {
-      if(navigator.share){await navigator.share({title:"RO Survivors 組隊邀請",text:"一起前往普隆德拉原野！",url});notice="邀請已分享，等待隊友加入。";}
+      if(navigator.share){await navigator.share({title:"RO Survivors 組隊邀請",text:`一起前往${tripName(room.trip)}！`,url});notice="邀請已分享，等待隊友加入。";}
       else {await navigator.clipboard.writeText(url);notice="邀請連結已複製，貼給隊友即可。";}
     }catch(reason){
       if(reason?.name==="AbortError")return;
@@ -61,7 +79,7 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
     const focus=optionsRoot()?.querySelector(":focus")?.dataset.partyAction;
     let html,buttons;
     if(!room){
-      html=`<div class="standalone-party"><p>${invited?"已收到隊伍邀請。使用目前選擇的角色，確認後加入隊伍。":"點南門玩家即可邀請組隊，一起前往普隆德拉原野。也可建立隊伍後分享邀請連結。"}</p><label for="party-room-code">${invited?"受邀隊伍":"房號（備援加入方式）"}</label><input id="party-room-code" class="ro-input" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${escape(code)}"><p class="party-note">各自使用自己的角色；掉落裝備、卡片與寵物蛋每人各一份，結算後存入本機。</p>${busy?'<p role="status">正在加入隊伍…</p>':""}${error?`<p class="error" role="alert">${escape(error)}</p>`:""}</div>`;
+      html=`<div class="standalone-party"><p>${invited?"已收到隊伍邀請。使用目前選擇的角色，確認後加入隊伍。":"點南門玩家即可邀請組隊，由隊長選擇地圖與難度。也可建立隊伍後分享邀請連結。"}</p><label for="party-room-code">${invited?"受邀隊伍":"房號（備援加入方式）"}</label><input id="party-room-code" class="ro-input" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${escape(code)}"><p class="party-note">各自使用自己的角色；掉落裝備、卡片與寵物蛋每人各一份，結算後存入本機。</p>${busy?'<p role="status">正在加入隊伍…</p>':""}${error?`<p class="error" role="alert">${escape(error)}</p>`:""}</div>`;
       buttons=[...(invited?[{label:"接受邀請並加入",primary:true,key:"join",run:()=>enter(true)},{label:"自行建立隊伍",key:"create",run:()=>enter(false)}]:[{label:"建立隊伍",primary:true,key:"create",run:()=>enter(false)},{label:"用房號加入",key:"join",run:()=>enter(true)}]),{label:"返回南門",key:"close",run:closeDialog}];
     }else{
       const me=room.members.find(member=>member.mid===client?.me),leader=room.leader===client?.me;
@@ -70,10 +88,11 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
         const member=room.members[index];
         return member?`<li><strong>${escape(member.name)}${member.mid===room.leader?' <small>隊長</small>':""}</strong><span>${!member.online?"重新連線中":member.ready?"已準備":"尚未準備"}</span></li>`:'<li class="party-empty"><span>等待隊員加入</span></li>';
       }).join("");
-      html=`<div class="standalone-party"><label for="party-invite-link">邀請連結</label><input id="party-invite-link" class="ro-input" value="${escape(partyInvitationURL(document.baseURI,room.code))}" readonly><p class="party-note">優先點南門玩家邀請；不在南門的朋友可用此備援連結，選好自己的角色後加入。</p><label for="party-current-code">房號（備援）</label><input id="party-current-code" class="ro-input" value="${escape(room.code)}" readonly><p><strong>普隆德拉原野</strong> · 一般難度</p><ul class="party-members">${rows}</ul><p class="party-note" role="status">${notice|| (connection==="online"?"全員準備後，由隊長出發。":"戰鬥連線中斷，正在重連…")}</p>${blocked?`<p class="error">${escape(blocked)}</p>`:""}${error?`<p class="error" role="alert">${escape(error)}</p>`:""}</div>`;
+      html=`<div class="standalone-party"><label for="party-invite-link">邀請連結</label><input id="party-invite-link" class="ro-input" value="${escape(partyInvitationURL(document.baseURI,room.code))}" readonly><p class="party-note">優先點南門玩家邀請；不在南門的朋友可用此備援連結，選好自己的角色後加入。</p><label for="party-current-code">房號（備援）</label><input id="party-current-code" class="ro-input" value="${escape(room.code)}" readonly><div class="party-trip">${tripSummary(room.trip)}${chooseTrip&&!leader?'<p class="party-note">由隊長選擇地圖與難度。</p>':""}</div><ul class="party-members">${rows}</ul><p class="party-note" role="status">${notice|| (connection==="online"?"全員準備後，由隊長出發。":"戰鬥連線中斷，正在重連…")}</p>${blocked?`<p class="error">${escape(blocked)}</p>`:""}${error?`<p class="error" role="alert">${escape(error)}</p>`:""}</div>`;
       buttons=[{label:me?.ready?"取消準備":"準備",primary:!me?.ready,key:"ready",disabled:connection!=="online"||!!blocked,
         run:()=>{const ready=!me?.ready;client.setProfile(profile());client.ready(ready);}},
         {label:navigator.share?"分享邀請連結":"複製邀請連結",key:"share",run:()=>void shareInvitation()},
+        ...leader&&chooseTrip?[{label:"選擇地圖",key:"trip",disabled:connection!=="online",run:pickTrip}]:[],
         ...leader?[{label:"出發",primary:true,key:"start",disabled:!ready||connection!=="online",run:()=>client.start()}]:[],
         {label:"離開隊伍",key:"leave",run:leaveParty},{label:"返回南門",key:"close",run:closeDialog}];
     }

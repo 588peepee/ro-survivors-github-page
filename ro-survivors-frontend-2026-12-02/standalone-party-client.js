@@ -7,6 +7,7 @@ const messages = {
   bad_request:"房間資料無效，請重新建立隊伍。", chat_wait:"訊息送得太快，請稍後再試。",
   replaced:"這個角色已由另一個連線接手，本次連線已結束。",
   upgrade_required:"隊伍版本不同，請所有隊員更新遊戲後重新組隊。",
+  bad_trip:"戰鬥服務尚未支援這個地圖或難度，請稍後再試。", already_running:"隊伍已經出發，無法更改地圖。",
 };
 export const partyErrorText = code => messages[code] ?? "戰鬥連線發生問題，請重新建立隊伍。";
 
@@ -107,6 +108,7 @@ export async function openParty({serverUrl,profile,code=null,trip=PARTY_DEFAULT_
     get room(){return room;},get me(){return credentials.mid;},get online(){return online();},get closed(){return closed;},
     setProfile:value=>raw({t:"profile",profile:value}),
     ready:ready=>raw({t:"ready",ready}),
+    setTrip:trip=>raw({t:"trip",trip}),
     start:()=>raw({t:"start"}),
     say:text=>raw({t:"chat",text:partyText(text,160)}),
     createRunLink(handlers){

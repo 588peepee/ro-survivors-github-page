@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {validatePartyProfile,validatePartyTrip,validateBattleData,PARTY_DEFAULT_TRIP} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
+import {validatePartyProfile,validatePartyTrip,validateBattleData,PARTY_DEFAULT_TRIP,PARTY_STAGES} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 
 test("prototype accepts archived jobs and normal Prontera while rejecting malformed profile primitives",()=>{
   for(const job of ["swordsman","mage","acolyte","knight","soul_linker"])assert.ok(validatePartyProfile({name:"測試",look:{job,gender:"m",equip:{}}}));
@@ -10,6 +10,19 @@ test("prototype accepts archived jobs and normal Prontera while rejecting malfor
   assert.ok(validatePartyTrip(PARTY_DEFAULT_TRIP));
   assert.equal(validatePartyTrip({...PARTY_DEFAULT_TRIP,stage:"endless"}),null);
   assert.equal(validatePartyTrip({...PARTY_DEFAULT_TRIP,diff:{...PARTY_DEFAULT_TRIP.diff,count:100}}),null);
+});
+
+test("party trips accept original co-op stages with party difficulty ceilings only",()=>{
+  for(const stage of PARTY_STAGES)assert.equal(validatePartyTrip({stage,diff:PARTY_DEFAULT_TRIP.diff})?.stage,stage);
+  for(const stage of ["pyramid","orc_village","labyrinth","sunken_story","endless","__proto__",7])assert.equal(validatePartyTrip({...PARTY_DEFAULT_TRIP,stage}),null);
+  const hard={count:3,damage:1.5,hp:2,speed:1.5,events:2,bank:1,pick:1.5,pace:3,bossUp:1,totem:1,extra:"ignored"};
+  assert.deepEqual(validatePartyTrip({stage:"goblin_throne",diff:hard}),{stage:"goblin_throne",diff:{count:3,damage:1.5,hp:2,speed:1.5,events:2,bank:1,bossUp:1,totem:1,pick:1.5,pace:1}});
+  // Challenge checks belong to tier-3 stages and never apply in easy mode.
+  assert.deepEqual(Object.keys(validatePartyTrip({stage:"sewer",diff:hard}).diff).filter(key=>["bossUp","totem"].includes(key)),[]);
+  assert.equal(validatePartyTrip({stage:"geffen",diff:{...hard,easy:1}}).diff.bossUp,undefined);
+  for(const patch of [{count:3.5},{damage:1.75},{hp:0.5},{speed:"1"},{events:NaN},{bossUp:2},{easy:true}])
+    assert.equal(validatePartyTrip({stage:"geffen",diff:{...PARTY_DEFAULT_TRIP.diff,...patch}}),null);
+  assert.equal(validatePartyTrip({stage:"sewer",diff:{...PARTY_DEFAULT_TRIP.diff,count:1.2000000000000002}}).diff.count,1.2);
 });
 
 test("battle envelopes reject nested malformed tuples and unsafe numeric values",()=>{

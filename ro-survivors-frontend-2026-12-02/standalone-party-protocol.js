@@ -50,17 +50,32 @@ export function validatePartyProfile(value) {
   return result;
 }
 
+// Original co-op stages only. Fork-only stages (pyramid, orc_village, labyrinth)
+// keep custom solo mechanics that have not been verified with party sync.
+export const PARTY_STAGES = Object.freeze(["prontera","sewer","sunken","byalan","payon","payon_cave","prt_castle","geffen","goblin_camp","goblin_throne","louyang"]);
+const partyStages = new Set(PARTY_STAGES);
+// Tier-3 stages accept the optional challenge checks of the native difficulty dialog.
+const challengeStages = new Set(["geffen","goblin_camp","goblin_throne"]);
+const challengeKeys = ["bossUp","revenge","totem","caster"];
+// Native party difficulty ceilings (solo allows higher values).
+export const PARTY_DIFF_LIMITS = Object.freeze({count:3,damage:1.5,hp:2,speed:1.5,events:2});
+export const partyStageAllowed = stage => typeof stage === "string" && partyStages.has(stage);
+
 export function validatePartyTrip(value) {
-  if (!record(value) || value.stage !== "prontera" || !record(value.diff)) return null;
+  if (!record(value) || !partyStageAllowed(value.stage) || !record(value.diff)) return null;
   const diff = {};
-  for (const key of ["count","damage","hp","speed","events"]) {
+  for (const [key,max] of Object.entries(PARTY_DIFF_LIMITS)) {
     const number = value.diff[key];
-    if (number !== 1) return null;
-    diff[key] = number;
+    if (!finite(number) || number < 1 || number > max + 1e-9) return null;
+    diff[key] = Math.round(number * 100) / 100;
   }
   for (const key of ["bank","easy"]) if (value.diff[key] !== undefined) {
     if (![0,1].includes(value.diff[key])) return null;
     diff[key] = value.diff[key];
+  }
+  for (const key of challengeKeys) if (value.diff[key] !== undefined) {
+    if (![0,1].includes(value.diff[key])) return null;
+    if (value.diff[key] === 1 && challengeStages.has(value.stage) && diff.easy !== 1) diff[key] = 1;
   }
   if (value.diff.pick !== undefined) {
     if (!finite(value.diff.pick) || value.diff.pick < 0.1 || value.diff.pick > 10) return null;

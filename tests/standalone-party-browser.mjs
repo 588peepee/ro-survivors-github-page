@@ -10,7 +10,7 @@ import {createTownChatRelay} from "../server/town-chat-relay.mjs";
 import {createChatIdentity} from "../ro-survivors-frontend-2026-12-02/standalone-town-chat-protocol.js";
 import {createLegacyChatProbe,runPartyPublicChatChecks} from "./fixtures/party-public-chat-checks.mjs";
 import {townRealtimeFixture} from "./fixtures/town-realtime.mjs";
-import {PARTY_VERSION} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
+import {PARTY_VERSION,PARTY_STAGES} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 
 const root=new URL("../",import.meta.url),results=new URL("../test-results/party/",import.meta.url);
 await mkdir(results,{recursive:true});
@@ -135,6 +135,18 @@ try{
   legacyProbe=await createLegacyChatProbe(legacyClient,town.room,legacyPose);
   await c.page.screenshot({path:fileURLToPath(new URL("party-room-mobile.png",results)),animations:"disabled"});
   await openPartyUI(a);await a.page.screenshot({path:fileURLToPath(new URL("party-room-desktop.png",results)),animations:"disabled"});
+  // The leader reuses the native stage picker, limited to original co-op stages.
+  assert.equal(await b.page.locator('[data-party-action="trip"]').count(),0);
+  await a.page.locator('[data-party-action="trip"]').click();await a.page.locator('#stages:not(.hidden)').waitFor();
+  assert.deepEqual(await a.page.locator('#stg-list .stg-card').evaluateAll(cards=>cards.map(card=>Number(card.dataset.i))),[0,1,2,3,4,5,6,7,8,9,13]);
+  assert.equal(await a.page.locator('#stg-list .stg-card').count(),PARTY_STAGES.length);
+  await a.page.screenshot({path:fileURLToPath(new URL("party-stage-picker.png",results)),animations:"disabled"});
+  await a.page.locator('#stg-close').click();await a.page.locator('.standalone-party .party-trip').waitFor();
+  await a.page.locator('[data-party-action="trip"]').click();await a.page.locator('#stg-list .stg-card[data-i="0"]').click();await a.page.locator('#stg-go').click();
+  await a.page.locator('#npc-dialog .diff').waitFor();
+  await a.page.screenshot({path:fileURLToPath(new URL("party-difficulty.png",results)),animations:"disabled"});
+  await a.page.locator('#npc-options button.primary').click();await a.page.locator('.standalone-party .party-trip').waitFor();
+  report.leaderTripPicker=true;
   for(const person of people){if(!await person.page.locator('[data-party-action="ready"]').isVisible())await openPartyUI(person);await person.page.locator('[data-party-action="ready"]').click();}
   await a.page.waitForFunction(()=>!document.querySelector('[data-party-action="start"]').disabled);
   await a.page.locator('[data-party-action="start"]').click();

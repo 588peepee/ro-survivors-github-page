@@ -37,7 +37,7 @@ export function mountTownCaptain({lobby,area,getParty,onSolo,showDialog,optionsR
   function open(){
     if(destroyed)return;stop();
     const party=getParty();party?.hide();party?.editingCharacter();
-    showDialog('遠征隊長','<div class="town-captain-menu"><p>選擇單人遠征，或與隊友一起前往普隆德拉原野。</p><p>單人遠征可選擇你已解鎖的關卡、劇情與難度。</p></div>',[
+    showDialog('遠征隊長','<div class="town-captain-menu"><p>選擇單人遠征，或與隊友組隊遠征。</p><p>單人遠征可選擇你已解鎖的關卡、劇情與難度。</p></div>',[
       {label:'單人遠征',primary:!party?.room,disabled:!!party?.working,run:chooseSolo},
       {label:'組隊',primary:!!party?.room,disabled:!party||party.working,run:()=>party?.open()},
       {label:'返回南門'},
