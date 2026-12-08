@@ -80,12 +80,14 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 
 ### 之後如何更新？
 
-Auto Sync 啟用後，每六小時會自動檢查並發布新的正式版本。想立即更新時，到 **Actions → Auto Sync → Run workflow**，保留 `main` 執行即可。
+Auto Sync 啟用後，約每 20 分鐘會檢查一次（GitHub 排程可能延遲）。上游的 `main` 只放正式版本，有新版本時 Auto Sync 會把你的 `main` 更新到這個版本並重新部署。想立即更新時，到 **Actions → Auto Sync → Run workflow**，保留 `main` 執行即可。也可以直接在 **Code** 按 **Sync fork → Update branch**，網站會自動重新部署。
+
+想改自己的版本，直接改 `main` 就好，改完會自動部署。之後有新版本時，Auto Sync 會像 Sync fork 一樣把正式版合併進來；如果和你的修改衝突，會停下並在紀錄中提示，不會覆蓋你的修改。
 
 <details>
 <summary>已經有舊 fork？先更新一次同步工具</summary>
 
-在自己的 fork 回到 **Code**，按 **Sync fork → Update branch**，再照上面的第 3 步執行 Auto Sync。
+在自己的 fork 回到 **Code**，按 **Sync fork → Update branch**，再照上面的第 3 步執行 Auto Sync。新版直接從 `main` 部署，不再需要設定 `published` 分支的部署許可；舊的 `published` 分支可以留著，也可以刪除。
 
 ![GitHub fork 首頁檔案列表上方的 Sync fork 選單](docs/images/github-sync-fork.png)
 
@@ -96,7 +98,13 @@ Auto Sync 啟用後，每六小時會自動檢查並發布新的正式版本。�
 ### 問題排除
 
 - **找不到 Run workflow**：確認 Actions 已啟用，並在左側選擇 **Auto Sync**。
-- **部署失敗**：點開失敗紀錄查看原因；修正後，再執行一次 **Auto Sync → Run workflow**。若訊息指出 `published` 分支不允許部署，依[分支設定說明](docs/ci-publication.md#部署分支不允許發布)處理。
+- **部署失敗**：點開失敗紀錄查看原因；修正後，再執行一次 **Auto Sync → Run workflow**。若訊息指出 `published` 分支不允許部署，表示 fork 還是舊版同步工具，先照上方「已經有舊 fork？」更新一次。
+- **Auto Sync 提示「更新了自動化設定」**：GitHub 不允許自動流程替你更新 workflow 檔。到 **Code → Sync fork → Update branch** 更新一次即可。
+- **Auto Sync 顯示「等待你處理」**：同一個正式版需要你處理（衝突、workflow 更新）時，只會失敗並寄通知一次，之後的排程顯示成功並在摘要提醒。按 **Sync fork** 處理後就會恢復。
 - **網站暫時顯示 404**：確認 deploy 已成功，等幾分鐘後再從 **Settings → Pages → Visit site** 開啟。
 
 其他情況見[發布與同步說明](docs/ci-publication.md)。
+
+## 參與開發
+
+主專案在 `dev` 分支開發，`main` 只放已發布的正式版本。Pull request 請選 `dev` 作為目標分支；送到 `main` 的 PR 若包含尚未上線的遊戲內容，檢查會失敗。

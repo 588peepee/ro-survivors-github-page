@@ -83,7 +83,7 @@ if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url))
   try{
     const branch=process.env.RO_CI_ALL_PAGE_REFS==="true"?null:process.env.RO_CI_DEFAULT_BRANCH??"main";
     const plan=await contentPlan({get:githubGet,repository:process.env.GITHUB_REPOSITORY??"",branch,entries:localGameTree()});
-    if(process.argv.includes("--require-live") && plan.changed)throw new Error("正式版維護更新不能包含尚未上線的遊戲內容。 ");
+    if(process.argv.includes("--require-live") && plan.changed)throw new Error("送到 main 的更新不能包含尚未上線的遊戲內容；遊戲變更請改送 dev，再從 dev 發布。");
     console.log(`Game publication: ${plan.reason}; deploy=${plan.changed}. Baseline: ${plan.previousSha??"none"}.`);
     if(process.env.GITHUB_OUTPUT)appendFileSync(process.env.GITHUB_OUTPUT,`changed=${plan.changed}\n`);
   }catch(error){
