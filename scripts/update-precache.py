@@ -53,6 +53,7 @@ def main():
         'standalone-town-motion.js',
         'standalone-town-party.js',
         'standalone-town-party-protocol.js',
+        'standalone-town-quick-party.js',
         'standalone-town.css',
         'standalone-town-config.json',
         'vendor/supabase-client.js',
