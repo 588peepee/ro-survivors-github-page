@@ -30,11 +30,13 @@ export async function openParty({serverUrl,profile,code=null,trip=PARTY_DEFAULT_
   if(!response.ok)throw Error(credentials.error ?? "bad_request");
   if(credentials.v!==PARTY_VERSION)throw Error("upgrade_required");
   let socket=null,closed=false,welcomed=false,runJoined=false,callbacks=null,timer=null,timeout=null,retry=500,lastRun=null,fatalReason=null;
+  // again: the room service can return a finished match to the lobby; afterRun: we asked it to.
+  let again=false,afterRun=false,connection="connecting";
   let room=credentials.room, reconnectDeadline=0,lastPacketAt=Date.now();
   const socketURL=new URL("socket",base);socketURL.protocol=base.protocol==="https:"?"wss:":"ws:";
   const online=()=>!closed&&welcomed&&socket?.readyState===1;
   const raw=value=>{if(socket?.readyState!==1||closed)return false;socket.send(JSON.stringify(value));return true;};
-  function status(value){onStatus(value);callbacks?.status(value==="online"&&runJoined?"online":value==="online"?"connecting":value);}
+  function status(value){connection=value;onStatus(value);callbacks?.status(value==="online"&&runJoined?"online":value==="online"?"connecting":value);}
   function fatal(reason){
     if(closed)return;
     fatalReason=reason;closed=true;welcomed=false;runJoined=false;clearTimeout(timer);clearTimeout(timeout);clearInterval(heartbeat);
@@ -44,15 +46,16 @@ export async function openParty({serverUrl,profile,code=null,trip=PARTY_DEFAULT_
   }
   function update(value){
     if(!value||value.v!==PARTY_VERSION||value.code!==credentials.code||!Array.isArray(value.members))return;
-    room=value;onRoom(room);
+    room=value;if(room.phase==="lobby")afterRun=false;onRoom(room);
   }
   function receive(message){
     if(closed)return;
     lastPacketAt=Date.now();
     switch(message.t){
       case "welcome":
-        welcomed=true;retry=500;reconnectDeadline=0;clearTimeout(timeout);update(message.room);status("online");
-        if(callbacks)raw({t:"runReady"});
+        welcomed=true;retry=500;reconnectDeadline=0;clearTimeout(timeout);again=message.again===true;update(message.room);status("online");
+        if(callbacks&&room.phase!=="lobby")raw({t:"runReady"});
+        else if(!callbacks&&afterRun&&room.phase==="finished")raw({t:"lobby"});
         break;
       case "room": update(message.room);break;
       case "start":
@@ -115,12 +118,32 @@ export async function openParty({serverUrl,profile,code=null,trip=PARTY_DEFAULT_
       callbacks=handlers;
       if(fatalReason)queueMicrotask(()=>handlers.fatal?.(partyErrorText(fatalReason)));
       else if(online())raw({t:"runReady"});
-      return Object.freeze({get online(){return online()&&runJoined;},
-        send:data=>online()&&runJoined&&room.phase==="running"&&raw({t:"run",d:data}),
-        shareLoot:data=>online()&&runJoined&&room.phase==="running"&&raw({t:"loot",d:data}),
-        say:text=>online()&&runJoined&&raw({t:"chat",text:partyText(text,160)}),
-        close:()=>close(),
+      // After backToLobby() this link is stale: it no longer speaks for the
+      // party, and closing it (battle teardown) keeps the party together.
+      const current=()=>callbacks===handlers;
+      return Object.freeze({get online(){return current()&&online()&&runJoined;},
+        send:data=>current()&&online()&&runJoined&&room.phase==="running"&&raw({t:"run",d:data}),
+        shareLoot:data=>current()&&online()&&runJoined&&room.phase==="running"&&raw({t:"loot",d:data}),
+        say:text=>current()&&online()&&runJoined&&raw({t:"chat",text:partyText(text,160)}),
+        close:()=>{if(current())close();},
       });
+    },
+    // Leaving a finished battle keeps the party: the room returns to the lobby
+    // with the same members. Quitting mid-battle, or a room service that cannot
+    // do this, still leaves the party. Returns whether the party was kept.
+    backToLobby(){
+      if(closed)return false;
+      if(!again||room.phase==="running"){close();return false;}
+      callbacks=null;runJoined=false;
+      if(room.phase==="finished"){afterRun=true;raw({t:"lobby"});}
+      return true;
+    },
+    // The south gate that picks the party up after a battle takes over its events.
+    rebind(next={}){
+      if(closed)return false;
+      onRoom=next.onRoom??(()=>{});onStart=next.onStart??(()=>{});onStatus=next.onStatus??(()=>{});
+      onError=next.onError??(()=>{});onChat=next.onChat??(()=>{});
+      onStatus(connection==="online"&&!online()?"connecting":connection);onRoom(room);return true;
     },
     close,
   });
