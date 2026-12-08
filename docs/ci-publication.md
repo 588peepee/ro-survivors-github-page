@@ -55,7 +55,7 @@ fork 的 `main` 有 Push（包括按 Sync fork）時，遊戲內容有變就會�
 
 確認自己的 fork 已啟用 Actions，並在 **Actions → Auto Sync → Run workflow** 從預設分支 `main` 執行。從其他分支執行是驗證模式，不會部署正式網站。
 
-GitHub 預設停用新 fork 的排程工作流程，因此第一次需要手動啟用 Auto Sync；啟用後每六小時會自動檢查，排程可能延遲。[GitHub 工作流程啟用說明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
+GitHub 預設停用新 fork 的排程工作流程，因此第一次需要手動啟用 Auto Sync；啟用後約每 20 分鐘會自動檢查，排程可能延遲。沒有新版本時只比對 commit 編號，不會下載整個儲存庫。[GitHub 工作流程啟用說明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
 
 ### 部署分支不允許發布
 
