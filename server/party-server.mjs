@@ -1,5 +1,5 @@
 import http from "node:http";
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { WebSocketServer, WebSocket } from "ws";
@@ -38,7 +38,7 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
     member.ws.send(JSON.stringify(message));return true;
   }
   const memberView = member => ({mid:member.mid,name:member.profile.name,look:member.profile.look});
-  const view = room => ({v:room.version,code:room.code,phase:room.phase,leader:room.leader,host:room.host,
+  const view = room => ({id:room.monitorId,v:room.version,code:room.code,phase:room.phase,leader:room.leader,host:room.host,
     trip:room.trip,run:room.run,members:[...room.members.values()].map(member => ({...memberView(member),online:live(member),ready:member.ready}))});
   const broadcast = (room,message,except=0) => {for(const member of room.members.values())if(member.mid!==except)send(member,message);};
   const announce = room => broadcast(room,{t:"room",room:view(room)});
@@ -97,7 +97,16 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
     if(request.method==="OPTIONS"){response.writeHead(204);response.end();return;}
     const json=(status,value)=>{response.writeHead(status,{"content-type":"application/json; charset=utf-8"});response.end(JSON.stringify(value));};
     const path=new URL(request.url,"http://localhost").pathname;
-    if(request.method==="GET" && path==="/health"){json(200,{ok:true,v:PARTY_VERSION,limit:PARTY_LIMIT,rooms:rooms.size});return;}
+    if(request.method==="GET" && path==="/health"){
+      const at=now();
+      // Public monitoring IDs must never expose the code used to join a room.
+      const roomDetails=[...rooms.values()].map(room=>({
+        id:room.monitorId,
+        createdAt:new Date(room.createdAt).toISOString(),
+        ageSeconds:Math.max(0,Math.floor((at-room.createdAt)/1000)),
+      }));
+      json(200,{ok:true,v:PARTY_VERSION,limit:PARTY_LIMIT,rooms:roomDetails.length,roomDetails});return;
+    }
     try{
       if(request.method!=="POST")fail("missing");
       if(limited(`http:${request.socket.remoteAddress}`,1,60,60000))fail("rate");
@@ -109,7 +118,7 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
         if(rooms.size>=maxRooms)fail("capacity");
         const trip=validatePartyTrip(value.trip ?? PARTY_DEFAULT_TRIP);if(!trip)fail("bad_request");
         let code;do{code=Array.from(randomBytes(6),n=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[n%32]).join("");}while(rooms.has(code));
-        const room={code,version,phase:"lobby",trip,leader:1,host:1,nextMid:1,members:new Map(),createdAt:now(),run:null,final:null,loot:new Map()};
+        const room={code,monitorId:randomUUID(),version,phase:"lobby",trip,leader:1,host:1,nextMid:1,members:new Map(),createdAt:now(),run:null,final:null,loot:new Map()};
         const member=add(room,profile);rooms.set(code,room);json(201,credentials(room,member));return;
       }
       const match=path.match(/^\/rooms\/([A-Z2-9]{6})\/join$/);

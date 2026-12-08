@@ -60,6 +60,33 @@ docker compose --env-file server/.env -f server/compose.yml up -d --build
 
 然後在根目錄執行 `npm run precache` 與 `npm run check:light`，再依原本發布流程部署遊戲。沒有戰鬥服務時保留 `enabled: false`，南門不顯示組隊入口。
 
+## 房間存續時間查詢
+
+`GET /health` 保留原本的 `rooms` 房間總數，並在 `roomDetails` 列出每個現存房間的監測資訊。例如：
+
+```json
+{
+  "ok": true,
+  "v": 2,
+  "limit": 3,
+  "rooms": 1,
+  "roomDetails": [
+    {
+      "id": "a502d2cf-2194-42c8-84b0-a62467f7f129",
+      "createdAt": "2026-12-09T00:00:00.000Z",
+      "ageSeconds": 90
+    }
+  ]
+}
+```
+
+- `id` 是每間房建立時產生的固定監測編號，與可入隊的六碼房號分開；健康查詢不含邀請碼、成員姓名或連線憑證。建立／加入隊伍回應的 `room.id` 提供同一監測編號，方便隊員對照。
+- `createdAt` 是 ISO 8601 UTC 建立時間；查詢工具可轉為 `Asia/Taipei` 顯示台灣時間。
+- `ageSeconds` 是查詢當下已存在的完整秒數，每次查詢重新計算；系統時鐘回調時最低為 0。
+- 成員加入、離開或隊長交接不會改變同一間房的監測編號與建立時間。房間刪除後即不再列出，服務重啟也不保留房間歷史。
+
+正式 v2 入口為 `https://party.philforge.com/v2/health`；回應使用 `Cache-Control: no-store`，可依監測編號辨認連續查詢是否為同一間房。
+
 ## 斷線與資料
 
 房間與進房憑證只存於服務記憶體；每個房間最多三個名額，憑證不會放進對其他隊員廣播的房間資訊。斷線保留名額 30 秒；前端暫停戰鬥並嘗試重連，主機中斷時由在線隊員接手。重新整理頁面或服務重啟不提供戰鬥續接，不能將這個原型視為持久化服務。
