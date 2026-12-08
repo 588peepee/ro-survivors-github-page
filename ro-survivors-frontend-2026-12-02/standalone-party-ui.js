@@ -54,11 +54,11 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
     notice="戰鬥結束，隊伍仍保留。全員準備後，由隊長再次出發。";
     resume.rebind(handlers);updateButton();
   }else resume?.close();
-  async function enter(join){
+  async function enter(join,trip=PARTY_DEFAULT_TRIP){
     if(busy||client||destroyed)return false;
     busy=true;error="";notice="";render();
     try{
-      const next=await openParty({serverUrl:config.serverUrl,profile:profile(),code:join?code:null,trip:PARTY_DEFAULT_TRIP,...handlers});
+      const next=await openParty({serverUrl:config.serverUrl,profile:profile(),code:join?code:null,trip,...handlers});
       if(destroyed){next.close();return;}
       client=next;room=next.room;invited=false;more=false;updateButton();return true;
     }catch(reason){showFailure(reason.message);return false;}
@@ -186,10 +186,24 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
     quit(){if(busy||starting||destroyed||!client)return false;leaveParty();return true;},
     hide(){opened=false;},
     leave(){if(busy||starting||destroyed)return false;opened=false;leaveParty();return true;},
-    async ensureRoom(){if(!client)await enter(false);return room;},
-    async joinInvitation(value){
-      if(client||busy||starting||destroyed||interactionBlocked())return false;
-      code=value;opened=true;invited=true;return await enter(true);
+    get me(){return client?.me??null;},
+    get canReady(){return !readyBlocked();},
+    // Quick party creates its room with the matched trip and joins without
+    // opening the party dialog.
+    async ensureRoom(trip){if(!client)await enter(false,trip);return room;},
+    async joinInvitation(value,{quiet=false}={}){
+      if(client||busy||starting||destroyed||(!quiet&&interactionBlocked()))return false;
+      code=value;opened=!quiet;invited=!quiet;return await enter(true);
+    },
+    setReady(value){
+      if(readyBlocked())return false;
+      const me=room.members.find(member=>member.mid===client.me);
+      if(!!me?.ready===!!value)return true;
+      client.setProfile(profile());return client.ready(!!value)!==false;
+    },
+    start(){
+      if(!client||!room||room.phase!=="lobby"||room.leader!==client.me||connection!=="online"||busy||starting||destroyed)return false;
+      return client.start()!==false;
     },
     editingCharacter(){if(client&&room?.phase==="lobby")client.ready(false);},
     destroy(){destroyed=true;changed();window.removeEventListener("hashchange",receiveInvitation);button.remove();actions.classList.remove("has-party");headingObserver?.disconnect();window.removeEventListener("resize",placeActions);actions.style.removeProperty("--town-heading-bottom");if(!starting)client?.close();},
