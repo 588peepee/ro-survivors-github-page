@@ -59,7 +59,8 @@ body.in-standalone-party-battle #chat-input::placeholder { color: #52667b; }
 body.in-standalone-party-battle #chat-input:focus-visible { outline: 2px solid #385da5; outline-offset: 2px; }
 body.in-standalone-party-battle #chat-toggle { top: auto; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 82px); }
 @media (max-width: 600px) {
-  #south-gate-town .town-actions.has-party { top: 100px; left: max(8px, env(safe-area-inset-left)); right: auto; max-width: calc(100vw - 128px); flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: 6px; }
+  /* standalone-party-ui.js measures the heading, which grows with extra town buttons. */
+  #south-gate-town .town-actions.has-party { top: calc(var(--town-heading-bottom, 92px) + 8px); left: max(8px, env(safe-area-inset-left)); right: auto; max-width: calc(100vw - 128px); flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: 6px; }
 }
 @media (max-width: 720px), (max-height: 500px) {
   body.in-standalone-party-battle #lobby-chat { left: max(8px, env(safe-area-inset-left)); right: auto; width: min(360px, calc(100vw - 16px)); }

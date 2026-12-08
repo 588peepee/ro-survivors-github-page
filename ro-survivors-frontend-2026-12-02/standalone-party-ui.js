@@ -15,6 +15,12 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
   const button=document.createElement("button");button.id="town-party";button.type="button";button.className="ro-btn";button.textContent="組隊";
   actions.insertBefore(button,actions.querySelector("#town-exit"));
   actions.classList.add("has-party");
+  // On phones the action row wraps below the place heading, whose height
+  // depends on the town buttons it holds; follow its measured bottom.
+  const heading=actions.parentElement?.querySelector(".town-heading");
+  const placeActions=()=>{if(heading)actions.style.setProperty("--town-heading-bottom",`${Math.ceil(heading.getBoundingClientRect().bottom)}px`);};
+  const headingObserver=heading&&typeof ResizeObserver==="function"?new ResizeObserver(placeActions):null;
+  headingObserver?.observe(heading);window.addEventListener("resize",placeActions);placeActions();
   button.onclick=()=>{opened=true;render();};
   const closeDialog=()=>{opened=false;hideDialog();};
   // Notifies the south-gate party window; battle uses its own teammate frame.
@@ -131,6 +137,6 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
       code=value;opened=true;invited=true;return await enter(true);
     },
     editingCharacter(){if(client&&room?.phase==="lobby")client.ready(false);},
-    destroy(){destroyed=true;changed();window.removeEventListener("hashchange",receiveInvitation);button.remove();actions.classList.remove("has-party");if(!starting)client?.close();},
+    destroy(){destroyed=true;changed();window.removeEventListener("hashchange",receiveInvitation);button.remove();actions.classList.remove("has-party");headingObserver?.disconnect();window.removeEventListener("resize",placeActions);actions.style.removeProperty("--town-heading-bottom");if(!starting)client?.close();},
   });
 }

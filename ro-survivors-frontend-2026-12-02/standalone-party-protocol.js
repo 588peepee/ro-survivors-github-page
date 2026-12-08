@@ -50,8 +50,8 @@ export function validatePartyProfile(value) {
   return result;
 }
 
-// Original co-op stages only. Fork-only stages (pyramid, orc_village, labyrinth)
-// keep custom solo mechanics that have not been verified with party sync.
+// Original co-op stages only. Stages with custom solo mechanics (such as the
+// pyramid) have not been verified with party sync.
 export const PARTY_STAGES = Object.freeze(["prontera","sewer","sunken","byalan","payon","payon_cave","prt_castle","geffen","goblin_camp","goblin_throne","louyang"]);
 const partyStages = new Set(PARTY_STAGES);
 // Tier-3 stages accept the optional challenge checks of the native difficulty dialog.
