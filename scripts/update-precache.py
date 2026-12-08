@@ -67,7 +67,7 @@ def main():
     ):
         if name not in paths:
             paths.append(name)
-    for name in ("standalone-party-protocol.js", "standalone-party-client.js", "standalone-party-combat.js", "standalone-party-healing.js", "standalone-party-chat.js", "standalone-party-invite.js", "standalone-party-ui.js", "standalone-party-window.js", "standalone-party-config.json", "standalone-party.css"):
+    for name in ("standalone-party-protocol.js", "standalone-party-client.js", "standalone-party-combat.js", "standalone-party-loot-feed.js", "standalone-party-healing.js", "standalone-party-chat.js", "standalone-party-invite.js", "standalone-party-ui.js", "standalone-party-window.js", "standalone-party-config.json", "standalone-party.css"):
         if name not in paths:
             paths.append(name)
     entries = []
