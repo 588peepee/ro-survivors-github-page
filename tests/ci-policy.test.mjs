@@ -139,8 +139,10 @@ test("upstream pushes only validate while manual runs can publish",()=>{
   }
 });
 
-test("an explicitly selected manual fast deployment skips full tests on the default branch",()=>{
-  assert.deepEqual(ciPolicy({repository:UPSTREAM_REPOSITORY,eventName:"workflow_dispatch",ref:"refs/heads/main",skipFullTests:true}),{fullTests:false,deploy:true});
+test("an explicitly selected manual fast deployment skips full tests on a release branch",()=>{
+  for(const ref of ["refs/heads/main","refs/heads/dev"]){
+    assert.deepEqual(ciPolicy({repository:UPSTREAM_REPOSITORY,eventName:"workflow_dispatch",ref,skipFullTests:true}),{fullTests:false,deploy:true});
+  }
 });
 
 test("the fast input cannot skip PR or push tests, or enable a feature-branch deployment",()=>{
@@ -149,23 +151,41 @@ test("the fast input cannot skip PR or push tests, or enable a feature-branch de
   }
 });
 
-test("downstream main only checks while published deploys without a default-branch change",()=>{
+test("downstream deploys its default branch, which the default github-pages environment allows",()=>{
   for(const repository of ["irons163/ro-survivors-github-page","another-owner/custom-name"]){
-    assert.deepEqual(ciPolicy({repository,eventName:"push",ref:"refs/heads/main"}),{fullTests:false,deploy:false});
-    assert.deepEqual(ciPolicy({repository,eventName:"push",ref:"refs/heads/published"}),{fullTests:false,deploy:true});
+    for(const eventName of ["push","workflow_dispatch"]){
+      assert.deepEqual(ciPolicy({repository,eventName,ref:"refs/heads/main"}),{fullTests:false,deploy:true});
+    }
+    assert.deepEqual(ciPolicy({repository,eventName:"push",ref:"refs/heads/release",defaultBranch:"release"}),{fullTests:false,deploy:true});
   }
 });
 
-test("downstream PRs never publish, and a manual Pages run keeps its deployment behavior",()=>{
+test("older downstream Auto Sync copies keep deploying the legacy published branch",()=>{
+  for(const eventName of ["push","workflow_dispatch"]){
+    assert.deepEqual(ciPolicy({repository:"a/fork",eventName,ref:"refs/heads/published"}),{fullTests:false,deploy:true});
+  }
+});
+
+test("downstream PRs, feature branches and the sync validation branch never publish",()=>{
   const repository="a/fork";
   assert.deepEqual(ciPolicy({repository,eventName:"pull_request",ref:"refs/pull/2/merge"}),{fullTests:false,deploy:false});
-  assert.deepEqual(ciPolicy({repository,eventName:"workflow_dispatch",ref:"refs/heads/main"}),{fullTests:false,deploy:false});
-  assert.deepEqual(ciPolicy({repository,eventName:"workflow_dispatch",ref:"refs/heads/published"}),{fullTests:false,deploy:true});
+  for(const ref of ["refs/heads/dev","refs/heads/feature","refs/heads/codex/sync-validation"]){
+    for(const eventName of ["push","workflow_dispatch"]){
+      assert.deepEqual(ciPolicy({repository,eventName,ref}),{fullTests:false,deploy:false},ref);
+    }
+  }
+});
+
+test("upstream validates dev pushes and releases only from a manual dev or main run",()=>{
+  assert.deepEqual(ciPolicy({repository:UPSTREAM_REPOSITORY,eventName:"push",ref:"refs/heads/dev"}),{fullTests:true,deploy:false});
+  assert.deepEqual(ciPolicy({repository:UPSTREAM_REPOSITORY,eventName:"workflow_dispatch",ref:"refs/heads/dev"}),{fullTests:true,deploy:true});
+  assert.deepEqual(ciPolicy({repository:UPSTREAM_REPOSITORY,eventName:"push",ref:"refs/heads/published"}),{fullTests:false,deploy:false});
+  assert.deepEqual(ciPolicy({repository:UPSTREAM_REPOSITORY,eventName:"workflow_dispatch",ref:"refs/heads/published"}),{fullTests:true,deploy:false});
 });
 
 test("branch identity is portable and upstream matching is case-insensitive but exact",()=>{
   assert.deepEqual(ciPolicy({repository:UPSTREAM_REPOSITORY.toUpperCase(),eventName:"push",ref:"refs/heads/release",defaultBranch:"release"}),{fullTests:true,deploy:false});
-  assert.deepEqual(ciPolicy({repository:UPSTREAM_REPOSITORY+"-copy",eventName:"push",ref:"refs/heads/main"}),{fullTests:false,deploy:false});
+  assert.deepEqual(ciPolicy({repository:UPSTREAM_REPOSITORY+"-copy",eventName:"push",ref:"refs/heads/main"}),{fullTests:false,deploy:true});
   assert.deepEqual(ciPolicy({repository:UPSTREAM_REPOSITORY,eventName:"push",ref:"refs/heads/feature"}),{fullTests:false,deploy:false});
   assert.deepEqual(ciPolicy({repository:UPSTREAM_REPOSITORY,eventName:"workflow_dispatch",ref:"refs/heads/feature"}),{fullTests:true,deploy:false});
 });
