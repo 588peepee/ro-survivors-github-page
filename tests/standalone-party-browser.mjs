@@ -71,7 +71,7 @@ async function person(name,job,mobile=false,invitation=null){
   await page.evaluate(({name,job})=>window.__partyTest.make(name,job),{name,job});if(invitation)assert.equal(await page.locator(".party-invite-hint").isVisible(),true);await page.locator("#btn-town").click();
   await page.locator('#south-gate-town[data-connection="online"]').waitFor({timeout:20000});
   await page.locator("#loading").waitFor({state:"hidden",timeout:120000});await page.locator("#town-party").waitFor();
-  const person={page,context,name,inBattle:false,receivedTownMotion:0};participants.push(person);
+  const person={page,context,name,job,inBattle:false,receivedTownMotion:0};participants.push(person);
   personRef=person;
   console.log(`${name}: town ready`);return person;
 }
@@ -426,6 +426,18 @@ try{
     assert.deepEqual(await person.page.locator('#town-party-window .pw-name').evaluateAll(nodes=>nodes.map(node=>node.firstChild.textContent)),people.map(p=>p.name));
     await person.page.locator('#chat-log .chat-line').filter({hasText:'隊伍仍保留'}).first().waitFor({state:'attached'});
   }
+  // Reloading the page keeps the party slot: the leader comes back as the same
+  // member through the saved session, still leading, instead of joining again.
+  const savedSlot=()=>a.page.evaluate(()=>JSON.parse(sessionStorage.getItem("ro-party-session")??"null")?.mid);
+  const leaderSlot=await savedSlot();assert.equal(typeof leaderSlot,"number");
+  await a.page.reload({waitUntil:"domcontentloaded"});
+  await a.page.waitForFunction(()=>window.__partyTest&&!document.querySelector("#sp-play").disabled,null,{timeout:120000});
+  await a.page.locator("#sp-play").click();await a.page.locator("#charselect:not(.hidden)").waitFor();
+  await a.page.evaluate(({name,job})=>window.__partyTest.make(name,job),{name:a.name,job:a.job});await a.page.locator("#btn-town").click();
+  await a.page.locator('#south-gate-town[data-connection="online"]').waitFor({timeout:20000});await a.page.locator("#loading").waitFor({state:"hidden",timeout:120000});
+  for(const person of people)await person.page.waitForFunction(()=>document.querySelector('#town-party-window .pw-heading')?.textContent==='組隊 3/3',null,{timeout:20000});
+  assert.equal(await savedSlot(),leaderSlot,"the reloaded page reuses its slot");
+  report.reloadKeepsPartySlot=true;console.log("Reload keeps the party slot passed");
   for(const person of people){await openPartyUI(person);await person.page.waitForFunction(()=>{const b=document.querySelector('[data-party-action="ready"]');return b&&!b.disabled;});await person.page.locator('[data-party-action="ready"]').click();}
   await a.page.waitForFunction(()=>!document.querySelector('[data-party-action="start"]')?.disabled);
   await a.page.locator('[data-party-action="start"]').click();
