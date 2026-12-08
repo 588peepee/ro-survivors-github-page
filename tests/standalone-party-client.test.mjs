@@ -42,3 +42,41 @@ test("browser configuration permits secure endpoints and loopback development on
   for(const url of ["http://battle.example.com","javascript:alert(1)","https://user:password@battle.example.com","https://battle.example.com/?token=secret"])
     assert.throws(()=>partyServerURL(url));
 });
+
+test("a finished battle keeps the party: everyone returns to the lobby and can go again",async t=>{
+  const app=createPartyServer(),url=await app.listen();t.after(()=>app.close());
+  class LocalSocket extends WebSocket {constructor(url){super(url,{origin:"http://127.0.0.1"});}}
+  const starts=[[],[]],errors=[];
+  const make=async(index,code)=>{
+    const client=await openParty({serverUrl:url,profile:profile(["甲","乙"][index]),code,WebSocketImpl:LocalSocket,
+      onStart:room=>starts[index].push(room.run),onError:reason=>errors.push(reason)});
+    t.after(()=>client.close());await until(()=>client.online);return client;
+  };
+  const a=await make(0,null),b=await make(1,a.room.code),clients=[a,b];
+  const run=async()=>{
+    await until(()=>a.room.phase==="lobby"&&a.room.members.length===2&&a.room.members.every(m=>m.online));
+    for(const peer of clients)peer.ready(true);
+    await until(()=>a.room.members.every(m=>m.ready));
+    const before=starts[0].length;a.start();await until(()=>starts.every(list=>list.length>before));
+    const ended=[0,0];
+    const links=clients.map((peer,index)=>peer.createRunLink({welcome(){},host(){},join(){},leave(){},status(){},chat(){},fatal(){},
+      data:(from,data)=>{if(data.k==="over")ended[index]++;}}));
+    await until(()=>links.every(link=>link.online));
+    return {links,ended};
+  };
+  let {links,ended}=await run();
+  links[0].send({k:"over",win:true});
+  await until(()=>ended[1]===1&&a.room.phase==="finished");
+  // Leader returns first, the room is ready for another run; the other still sees results.
+  assert.equal(a.backToLobby(),true);links[0].close();
+  await until(()=>b.room.phase==="lobby");
+  assert.equal(a.closed,false);assert.equal(links[0].online,false,"the old battle link no longer speaks for the party");
+  assert.equal(b.backToLobby(),true);links[1].close();
+  assert.deepEqual(a.room.members.map(m=>m.ready),[false,false]);
+  ({links}=await run());
+  assert.equal(starts[0].length,2);assert.notEqual(starts[0][0],starts[0][1]);
+  // Quitting mid-battle still leaves the party.
+  assert.equal(b.backToLobby(),false);assert.equal(b.closed,true);
+  await until(()=>a.room.members.length===1);
+  assert.deepEqual(errors,[]);
+});
