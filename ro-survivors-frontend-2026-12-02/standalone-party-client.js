@@ -6,6 +6,7 @@ const messages = {
   not_ready:"請等候至少兩人加入，並確認所有隊員都已準備。", leader_only:"這個操作需要由隊長執行。",
   bad_request:"房間資料無效，請重新建立隊伍。", chat_wait:"訊息送得太快，請稍後再試。",
   replaced:"這個角色已由另一個連線接手，本次連線已結束。",
+  upgrade_required:"隊伍版本不同，請所有隊員更新遊戲後重新組隊。",
 };
 export const partyErrorText = code => messages[code] ?? "戰鬥連線發生問題，請重新建立隊伍。";
 
@@ -22,10 +23,11 @@ export async function openParty({serverUrl,profile,code=null,trip=PARTY_DEFAULT_
   const normalized=code===null?null:String(code).trim().toUpperCase();
   if(normalized!==null&&!validRoomCode(normalized))throw Error("missing");
   const response=await fetchImpl(new URL(normalized?`rooms/${normalized}/join`:"rooms",base),{
-    method:"POST",credentials:"omit",headers:{"content-type":"application/json"},body:JSON.stringify({profile:own,...normalized?{}:{trip}}),signal:AbortSignal.timeout(15000),
+    method:"POST",credentials:"omit",headers:{"content-type":"application/json"},body:JSON.stringify({v:PARTY_VERSION,profile:own,...normalized?{}:{trip}}),signal:AbortSignal.timeout(15000),
   });
   const credentials=await response.json();
   if(!response.ok)throw Error(credentials.error ?? "bad_request");
+  if(credentials.v!==PARTY_VERSION)throw Error("upgrade_required");
   let socket=null,closed=false,welcomed=false,runJoined=false,callbacks=null,timer=null,timeout=null,retry=500,lastRun=null,fatalReason=null;
   let room=credentials.room, reconnectDeadline=0,lastPacketAt=Date.now();
   const socketURL=new URL("socket",base);socketURL.protocol=base.protocol==="https:"?"wss:":"ws:";
@@ -66,6 +68,7 @@ export async function openParty({serverUrl,profile,code=null,trip=PARTY_DEFAULT_
         if(message.d?.k==="over")room={...room,phase:"finished"};
         if(runJoined)callbacks?.data(message.from,message.d);
         break;
+      case "loot": if(runJoined)callbacks?.loot?.(message.d);break;
       case "chat": if(callbacks)callbacks.chat(message);else onChat(message);break;
       case "error": onError(message.error);break;
     }
@@ -112,6 +115,7 @@ export async function openParty({serverUrl,profile,code=null,trip=PARTY_DEFAULT_
       else if(online())raw({t:"runReady"});
       return Object.freeze({get online(){return online()&&runJoined;},
         send:data=>online()&&runJoined&&room.phase==="running"&&raw({t:"run",d:data}),
+        shareLoot:data=>online()&&runJoined&&room.phase==="running"&&raw({t:"loot",d:data}),
         say:text=>online()&&runJoined&&raw({t:"chat",text:partyText(text,160)}),
         close:()=>close(),
       });

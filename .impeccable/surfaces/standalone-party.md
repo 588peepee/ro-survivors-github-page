@@ -13,9 +13,9 @@ THESIS: Three current-character guests create or join a private room and fight t
 
 OWN-WORLD: Preserve existing blue beveled windows, light dialog surfaces, native fonts, terrain and pixel characters. Party controls inherit this world and keep readable labels, errors and focus states.
 
-STORY: Enter south gate; open Party; create and share a six-character code or join; inspect three roster/readiness rows; ready up; leader starts; play with shared monsters, level choices, rescue and loot rolls; reconnect with host handoff if needed; settle once and return to south gate.
+STORY: Enter south gate; create and share a game invitation link, with the room code as a fallback; invitees choose their own character and confirm joining; inspect three roster/readiness rows; ready up; leader starts; play with shared monsters, level choices, rescue and a full copy of drops for every participant; reconnect without duplicate receipts; settle once and return to south gate.
 
-FIRST VIEWPORT: A centered native NPC dialog exposes the room code, membership and primary action. Empty, error, disabled, ready and online states remain understandable. Mobile town actions clear the minimap. During party combat, chat sits above both native skill/item bars; its input is at least 42 CSS px and has visible keyboard focus. Game art remains dominant.
+FIRST VIEWPORT: A centered native NPC dialog exposes the invitation link, membership and primary action. Empty, error, disabled, ready and online states remain understandable. Mobile town actions clear the minimap. Party combat reuses the south-gate chat controller and chrome, with separate party-only history. Chat clears both native skill/item bars and its mobile toggle; auto-choice controls clear teammate portraits. Speed and skip-display controls are absent. Game art remains dominant.
 
 FORM: seed: none (pinned incumbent). User chose “那就三人” and “先做普隆德拉原野三人原型”. Established visual authority is the existing game and the south-gate surface brief; this task inherits that RO visual system.
 

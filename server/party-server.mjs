@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { WebSocketServer, WebSocket } from "ws";
 import { PARTY_VERSION, PARTY_LIMIT, PARTY_MAX_PACKET, PARTY_DEFAULT_TRIP, PARTY_HOST_MESSAGES, PARTY_TO_HOST,
-  validatePartyProfile, validatePartyTrip, validateBattleData, validRoomCode, partyText } from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
+  validatePartyProfile, validatePartyTrip, validateBattleData, validateSharedPartyLoot, validRoomCode, partyText } from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 
 export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconnectMs=30000,roomLifetimeMs=6*60*60*1000,now=Date.now}={}) {
   if(!Number.isInteger(maxRooms)||maxRooms<1||maxRooms>1024)throw new RangeError("MAX_ROOMS must be an integer between 1 and 1024");
@@ -13,7 +13,7 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
   const allowedOrigin = origin => origins.includes(origin) || allowLocal && /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(origin ?? "");
   const opaque = () => randomBytes(24).toString("base64url");
   const sameToken = (a,b) => typeof a === "string" && typeof b === "string" && /^[A-Za-z0-9_-]{32}$/.test(b) && a.length === b.length && timingSafeEqual(Buffer.from(a),Buffer.from(b));
-  const errors = { bad_request:400, missing:404, full:409, started:409, name_taken:409, capacity:503, rate:429 };
+  const errors = { bad_request:400, missing:404, full:409, started:409, name_taken:409, capacity:503, rate:429, upgrade_required:426 };
   const fail = code => { throw Object.assign(Error(code),{code}); };
   const live = member => member?.ws?.readyState === WebSocket.OPEN;
   function send(member, message) {
@@ -22,7 +22,7 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
     member.ws.send(JSON.stringify(message));return true;
   }
   const memberView = member => ({mid:member.mid,name:member.profile.name,look:member.profile.look});
-  const view = room => ({v:PARTY_VERSION,code:room.code,phase:room.phase,leader:room.leader,host:room.host,
+  const view = room => ({v:room.version,code:room.code,phase:room.phase,leader:room.leader,host:room.host,
     trip:room.trip,run:room.run,members:[...room.members.values()].map(member => ({...memberView(member),online:live(member),ready:member.ready}))});
   const broadcast = (room,message,except=0) => {for(const member of room.members.values())if(member.mid!==except)send(member,message);};
   const announce = room => broadcast(room,{t:"room",room:view(room)});
@@ -33,7 +33,7 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
     entry.count+=amount;limits.set(key,entry);
     return entry.count>maximum;
   }
-  function credentials(room, member) { return {v:PARTY_VERSION,code:room.code,mid:member.mid,token:member.token,room:view(room)}; }
+  function credentials(room, member) { return {v:room.version,code:room.code,mid:member.mid,token:member.token,room:view(room)}; }
   function add(room, profile) {
     if (room.phase!=="lobby") fail("started");
     if (room.members.size>=PARTY_LIMIT) fail("full");
@@ -86,17 +86,20 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
       if(request.method!=="POST")fail("missing");
       if(limited(`http:${request.socket.remoteAddress}`,1,60,60000))fail("rate");
       const value=await body(request),profile=validatePartyProfile(value.profile);
+      const version=value.v??1;
+      if(![1,PARTY_VERSION].includes(version))fail("upgrade_required");
       if(!profile)fail("bad_request");
       if(path==="/rooms"){
         if(rooms.size>=maxRooms)fail("capacity");
         const trip=validatePartyTrip(value.trip ?? PARTY_DEFAULT_TRIP);if(!trip)fail("bad_request");
         let code;do{code=Array.from(randomBytes(6),n=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[n%32]).join("");}while(rooms.has(code));
-        const room={code,phase:"lobby",trip,leader:1,host:1,nextMid:1,members:new Map(),createdAt:now(),run:null,final:null};
+        const room={code,version,phase:"lobby",trip,leader:1,host:1,nextMid:1,members:new Map(),createdAt:now(),run:null,final:null,loot:new Map()};
         const member=add(room,profile);rooms.set(code,room);json(201,credentials(room,member));return;
       }
       const match=path.match(/^\/rooms\/([A-Z2-9]{6})\/join$/);
       if(!match)fail("missing");
       const room=rooms.get(match[1]);if(!room)fail("missing");
+      if(room.version!==version)fail("upgrade_required");
       const member=add(room,profile);announce(room);json(201,credentials(room,member));
     }catch(error){json(errors[error.code] ?? 500,{error:error.code ?? "internal"});}
   });
@@ -116,8 +119,9 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
       let packet;try{if(binary)throw Error();packet=JSON.parse(raw.toString());}catch{ws.close(1008,"invalid message");return;}
       if(!packet || typeof packet!=="object" || Array.isArray(packet)){ws.close(1008,"invalid message");return;}
       if(!member){
-        if(packet.t!=="hello" || packet.v!==PARTY_VERSION || !validRoomCode(packet.code)){ws.close(1008,"invalid hello");return;}
+        if(packet.t!=="hello" || ![1,PARTY_VERSION].includes(packet.v) || !validRoomCode(packet.code)){ws.close(1008,"invalid hello");return;}
         room=rooms.get(packet.code);
+        if(room && room.version!==packet.v){ws.close(1008,"version mismatch");return;}
         const candidate=room?.members.get(packet.mid);
         if(!candidate || !sameToken(candidate.token,packet.token) || candidate.disconnectedAt>0&&now()-candidate.disconnectedAt>reconnectMs&&!live(candidate)){
           ws.close(1008,"session expired");return;
@@ -141,15 +145,28 @@ export function createPartyServer({origins=[],allowLocal=true,maxRooms=32,reconn
         member.running=true;
         if(room.phase==="running"&&!active(room).some(other=>other.mid===room.host)){room.host=member.mid;broadcast(room,{t:"runHost",mid:room.host},member.mid);}
         send(member,{t:"runWelcome",me:member.mid,host:room.final?.from ?? room.host,mates:others.map(memberView)});
+        for(const loot of room.loot.values())send(member,{t:"loot",d:loot});
         if(!joinedBefore)for(const other of others)send(other,{t:"runJoin",m:memberView(member)});
         if(room.final)send(member,{t:"run",from:room.final.from,d:room.final.d});
         return;
+      }
+      if(packet.t==="loot"){
+        if(room.version!==PARTY_VERSION || room.phase!=="running" || !member.running)return reject("not_running");
+        if(member.mid!==room.host)return reject("host_only");
+        const loot=validateSharedPartyLoot(packet.d);if(!loot)return reject("invalid_loot");
+        const previous=room.loot.get(loot.id);
+        if(previous && JSON.stringify(previous)!==JSON.stringify(loot))return reject("invalid_loot");
+        if(!previous && room.loot.size>=4096)return reject("capacity");
+        if(!previous)room.loot.set(loot.id,loot);
+        // The host also waits for this receipt. Replays are idempotent on each client.
+        broadcast(room,{t:"loot",d:previous??loot});return;
       }
       if(packet.t==="run"){
         // Telemetry already in flight when the host settles is harmless.
         if(room.phase==="finished")return;
         if(room.phase!=="running" || !member.running || !validateBattleData(packet.d))return reject("invalid_battle_data");
         const data=packet.d;
+        if(room.version===PARTY_VERSION && ["roll","rollPick","rolled"].includes(data.k))return reject("invalid_battle_data");
         if(data.k==="bye"){remove(room,member);ws.close(1000,"left");return;}
         if(PARTY_HOST_MESSAGES.has(data.k) && member.mid!==room.host)return reject("host_only");
         if(data.k==="over"){room.phase="finished";room.final={from:member.mid,d:data};}

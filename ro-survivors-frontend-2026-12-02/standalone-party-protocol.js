@@ -1,4 +1,4 @@
-export const PARTY_VERSION = 1;
+export const PARTY_VERSION = 2;
 export const PARTY_LIMIT = 3;
 export const PARTY_MAX_PACKET = 262144;
 export const PARTY_DEFAULT_TRIP = Object.freeze({ stage: "prontera", diff: Object.freeze({count:1,damage:1,hp:1,speed:1,events:1,pace:1}) });
@@ -11,6 +11,17 @@ const finite = value => typeof value === "number" && Number.isFinite(value) && M
 export const partyText = (value, limit = 24) => typeof value === "string"
   ? Array.from(value.normalize("NFC").replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, " ").trim()).slice(0, limit).join("") : "";
 export const validRoomCode = value => typeof value === "string" && /^[A-Z2-9]{6}$/.test(value);
+
+export function validateSharedPartyLoot(value) {
+  if (!record(value) || typeof value.id !== "string" || !/^[A-Za-z0-9_-]{16,64}$/.test(value.id)
+    || !["loot","card","egg","meat"].includes(value.kind)) return null;
+  if (!Number.isSafeInteger(value.ref) || value.ref < 0 || value.ref > 9999999
+    || !finite(value.value) || value.value < 0 || value.value > 1e9
+    || !Number.isInteger(value.quality) || value.quality < 0 || value.quality > 100) return null;
+  if (value.kind !== "meat" && value.ref < 1) return null;
+  return {id:value.id,kind:value.kind,ref:value.ref,value:value.value,quality:value.quality,
+    ...(value.src ? {src:partyText(value.src,40)} : {})};
+}
 
 export function validatePartyProfile(value) {
   const name = partyText(value?.name,16), look = value?.look;

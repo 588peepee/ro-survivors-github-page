@@ -10,7 +10,7 @@ test("production configuration fails closed on missing origins or invalid admiss
   assert.throws(()=>createPartyServer({maxRooms:0}),/MAX_ROOMS/);
   assert.throws(()=>createPartyServer({allowLocal:false}),/ALLOWED_ORIGINS/);
 });
-async function request(base,path,value){const r=await fetch(base+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(value)});return {status:r.status,...await r.json()};}
+async function request(base,path,value){const r=await fetch(base+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({v:PARTY_VERSION,...value})});return {status:r.status,...await r.json()};}
 async function connect(base,credentials){
   const ws=new WebSocket(base.replace(/^http/,"ws")+"/socket",{origin:"http://127.0.0.1"});
   const messages=[],waiters=[];
@@ -84,4 +84,35 @@ test("authenticated reconnect fences a half-open socket and retains one player s
   assert.equal(replacement.messages[0].me,owner.mid);
   assert.equal(replacement.messages[0].room.members.length,1);
   const pong=replacement.next(message=>message.t==="pong");replacement.send({t:"ping",at:1});assert.equal((await pong).at,1);
+});
+
+test("shared loot reaches every member, replays after disconnect, and rejects non-host awards",async t=>{
+  const app=createPartyServer(),base=await app.listen();t.after(()=>app.close());
+  const owner=await request(base,"/rooms",{profile:profile("甲")});
+  const credentials=[owner,await request(base,`/rooms/${owner.code}/join`,{profile:profile("乙")}),await request(base,`/rooms/${owner.code}/join`,{profile:profile("丙")})];
+  const peers=[];
+  for(const member of credentials)peers.push(await connect(base,{code:member.code,mid:member.mid,token:member.token}));
+  for(const peer of peers){const ready=peer.next(m=>m.t==="room"&&m.room.members.find(x=>x.mid===peers.indexOf(peer)+1).ready);peer.send({t:"ready",ready:true});await ready;}
+  const started=peers[0].next(m=>m.t==="start");peers[0].send({t:"start"});await started;
+  for(const peer of peers){const joined=peer.next(m=>m.t==="runWelcome");peer.send({t:"runReady"});await joined;}
+  const loot={id:"shared-loot-test-0001",kind:"loot",ref:1101,value:0,quality:0,src:"poring"};
+  let error=peers[1].next(m=>m.t==="error");peers[1].send({t:"loot",d:loot});assert.equal((await error).error,"host_only");
+  const receipts=peers.map(peer=>peer.next(m=>m.t==="loot"));peers[0].send({t:"loot",d:loot});
+  for(const receipt of await Promise.all(receipts))assert.deepEqual(receipt.d,loot);
+  const gone=peers[0].next(m=>m.t==="runLeave");peers[2].ws.close();await gone;
+  const card={id:"shared-loot-test-0002",kind:"card",ref:4001,value:0,quality:0};
+  const second=peers[0].next(m=>m.t==="loot"&&m.d.id===card.id);peers[0].send({t:"loot",d:card});await second;
+  const c=credentials[2],rejoined=await connect(base,{code:c.code,mid:c.mid,token:c.token});
+  const replay=rejoined.next(m=>m.t==="loot"&&m.d.id===card.id);rejoined.send({t:"runReady"});await replay;
+  assert.deepEqual(rejoined.messages.filter(m=>m.t==="loot").map(m=>m.d.id),[loot.id,card.id]);
+  error=peers[0].next(m=>m.t==="error");peers[0].send({t:"loot",d:{...loot,ref:1102}});assert.equal((await error).error,"invalid_loot");
+  error=peers[0].next(m=>m.t==="error");peers[0].send({t:"run",d:{k:"roll",id:1,ref:1101,quality:0,kind:"loot",secs:20}});assert.equal((await error).error,"invalid_battle_data");
+});
+
+test("cached legacy clients cannot mix rules with updated parties",async t=>{
+  const app=createPartyServer(),base=await app.listen();t.after(()=>app.close());
+  const legacy=await request(base,"/rooms",{v:1,profile:profile("舊版")});assert.equal(legacy.v,1);
+  assert.equal((await request(base,`/rooms/${legacy.code}/join`,{profile:profile("新版")})).error,"upgrade_required");
+  const current=await request(base,"/rooms",{profile:profile("新版")});assert.equal(current.v,PARTY_VERSION);
+  assert.equal((await request(base,`/rooms/${current.code}/join`,{v:1,profile:profile("舊版")})).error,"upgrade_required");
 });

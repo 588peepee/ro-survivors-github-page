@@ -15,3 +15,22 @@ export function takePendingPartyDamage(enemy) {
   enemy.partyPendingDamage = 0;
   return pending + damage;
 }
+
+// Receipts come from the room service, including catch-up after reconnect.
+// Keep this set for the complete battle, across host handoffs and transports.
+export function createSharedPartyLoot(game, viewing) {
+  const received = new Set();
+  return {
+    receive(loot) {
+      if (!loot || received.has(loot.id)) return false;
+      received.add(loot.id);
+      if (["loot","card","egg"].includes(loot.kind)) {
+        game.coop?.chat?.close();
+        viewing.add(loot.id);
+      }
+      game.netGot(loot.kind,loot.value,loot.ref,loot.quality,
+        {sharedPartyLoot:true,closed:()=>viewing.delete(loot.id)},loot.src??"");
+      return true;
+    },
+  };
+}

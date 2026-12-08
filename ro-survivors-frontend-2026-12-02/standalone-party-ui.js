@@ -1,5 +1,6 @@
 import {openParty, partyErrorText, partyServerURL} from "./standalone-party-client.js";
 import {PARTY_DEFAULT_TRIP, PARTY_LIMIT} from "./standalone-party-protocol.js";
+import {consumePartyInvitation,partyInvitationURL} from "./standalone-party-invite.js";
 
 const escape = value => String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 
@@ -10,7 +11,7 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
   catch{return null;}
   if(config?.enabled!==true)return null;
   try{partyServerURL(config.serverUrl);}catch{return null;}
-  let client=null,room=null,opened=false,destroyed=false,starting=false,busy=false,code="",error="",connection="connecting";
+  let client=null,room=null,opened=false,destroyed=false,starting=false,busy=false,code="",error="",connection="connecting",invited=false,notice="";
   const button=document.createElement("button");button.id="town-party";button.type="button";button.className="ro-btn";button.textContent="組隊";
   actions.insertBefore(button,actions.querySelector("#town-exit"));
   actions.classList.add("has-party");
@@ -20,7 +21,7 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
   function showFailure(reason){error=partyErrorText(reason);if(!destroyed)render();else onError(error);}
   async function enter(join){
     if(busy||client)return;
-    busy=true;error="";render();
+    busy=true;error="";notice="";render();
     try{
       const next=await openParty({serverUrl:config.serverUrl,profile:profile(),code:join?code:null,trip:PARTY_DEFAULT_TRIP,
         onRoom:value=>{room=value;updateButton();render();},
@@ -33,18 +34,35 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
         },
       });
       if(destroyed){next.close();return;}
-      client=next;room=next.room;updateButton();
+      client=next;room=next.room;invited=false;updateButton();
     }catch(reason){showFailure(reason.message);}
     finally{busy=false;render();}
   }
   function leave(){client?.close();client=null;room=null;error="";updateButton();render();}
+  function receiveInvitation(){
+    const invitation=consumePartyInvitation();if(!invitation)return;
+    code=invitation;invited=true;opened=true;notice="";
+    error=client?"目前已有隊伍，請先離開隊伍，再接受新的邀請。":"";render();
+  }
+  async function shareInvitation(){
+    if(!room)return;
+    const url=partyInvitationURL(document.baseURI,room.code);
+    try {
+      if(navigator.share){await navigator.share({title:"RO Survivors 組隊邀請",text:"一起前往普隆德拉原野！",url});notice="邀請已分享，等待隊友加入。";}
+      else {await navigator.clipboard.writeText(url);notice="邀請連結已複製，貼給隊友即可。";}
+    }catch(reason){
+      if(reason?.name==="AbortError")return;
+      notice="請點邀請連結欄位，全選後複製並分享給隊友。";
+    }
+    render();
+  }
   function render(){
     if(destroyed||!opened)return;
     const focus=optionsRoot()?.querySelector(":focus")?.dataset.partyAction;
     let html,buttons;
     if(!room){
-      html=`<div class="standalone-party"><p>三人組隊前往普隆德拉原野。建立隊伍後，把房號告訴隊友。</p><label for="party-room-code">房號</label><input id="party-room-code" class="ro-input" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${escape(code)}"><p class="party-note">各自使用目前選擇的角色，戰利品在結算後存入本機。</p>${busy?'<p role="status">正在加入隊伍…</p>':""}${error?`<p class="error" role="alert">${escape(error)}</p>`:""}</div>`;
-      buttons=[{label:"建立隊伍",primary:true,key:"create",run:()=>enter(false)},{label:"加入隊伍",key:"join",run:()=>enter(true)},{label:"返回南門",key:"close",run:closeDialog}];
+      html=`<div class="standalone-party"><p>${invited?"已收到隊伍邀請。使用目前選擇的角色，確認後加入隊伍。":"三人組隊前往普隆德拉原野。建立隊伍後，一鍵分享邀請連結給隊友。"}</p><label for="party-room-code">${invited?"受邀隊伍":"房號（備援加入方式）"}</label><input id="party-room-code" class="ro-input" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${escape(code)}"><p class="party-note">各自使用自己的角色；掉落裝備、卡片與寵物蛋每人各一份，結算後存入本機。</p>${busy?'<p role="status">正在加入隊伍…</p>':""}${error?`<p class="error" role="alert">${escape(error)}</p>`:""}</div>`;
+      buttons=[...(invited?[{label:"接受邀請並加入",primary:true,key:"join",run:()=>enter(true)},{label:"自行建立隊伍",key:"create",run:()=>enter(false)}]:[{label:"建立隊伍",primary:true,key:"create",run:()=>enter(false)},{label:"用房號加入",key:"join",run:()=>enter(true)}]),{label:"返回南門",key:"close",run:closeDialog}];
     }else{
       const me=room.members.find(member=>member.mid===client?.me),leader=room.leader===client?.me;
       const blocked=canStart(room.trip),ready=room.members.length>=2&&room.members.every(member=>member.online&&member.ready);
@@ -52,9 +70,10 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
         const member=room.members[index];
         return member?`<li><strong>${escape(member.name)}${member.mid===room.leader?' <small>隊長</small>':""}</strong><span>${!member.online?"重新連線中":member.ready?"已準備":"尚未準備"}</span></li>`:'<li class="party-empty"><span>等待隊員加入</span></li>';
       }).join("");
-      html=`<div class="standalone-party"><label for="party-current-code">隊伍房號</label><input id="party-current-code" class="ro-input" value="${escape(room.code)}" readonly><p><strong>普隆德拉原野</strong> · 一般難度</p><ul class="party-members">${rows}</ul><p class="party-note" role="status">${connection==="online"?"全員準備後，由隊長出發。":"戰鬥連線中斷，正在重連…"}</p>${blocked?`<p class="error">${escape(blocked)}</p>`:""}${error?`<p class="error" role="alert">${escape(error)}</p>`:""}</div>`;
+      html=`<div class="standalone-party"><label for="party-invite-link">邀請連結</label><input id="party-invite-link" class="ro-input" value="${escape(partyInvitationURL(document.baseURI,room.code))}" readonly><p class="party-note">隊友點連結、選好自己的角色，再進入南門確認加入。</p><label for="party-current-code">房號（備援）</label><input id="party-current-code" class="ro-input" value="${escape(room.code)}" readonly><p><strong>普隆德拉原野</strong> · 一般難度</p><ul class="party-members">${rows}</ul><p class="party-note" role="status">${notice|| (connection==="online"?"全員準備後，由隊長出發。":"戰鬥連線中斷，正在重連…")}</p>${blocked?`<p class="error">${escape(blocked)}</p>`:""}${error?`<p class="error" role="alert">${escape(error)}</p>`:""}</div>`;
       buttons=[{label:me?.ready?"取消準備":"準備",primary:!me?.ready,key:"ready",disabled:connection!=="online"||!!blocked,
         run:()=>{const ready=!me?.ready;client.setProfile(profile());client.ready(ready);}},
+        {label:navigator.share?"分享邀請連結":"複製邀請連結",key:"share",run:()=>void shareInvitation()},
         ...leader?[{label:"出發",primary:true,key:"start",disabled:!ready||connection!=="online",run:()=>client.start()}]:[],
         {label:"離開隊伍",key:"leave",run:leave},{label:"返回南門",key:"close",run:closeDialog}];
     }
@@ -62,14 +81,16 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
     const input=dialogRoot()?.querySelector("#party-room-code");
     if(input){input.disabled=busy;input.oninput=()=>{code=input.value.trim().toUpperCase();};input.onkeydown=event=>{if(event.key==="Enter"){event.preventDefault();code=input.value.trim().toUpperCase();void enter(true);}};}
     const current=dialogRoot()?.querySelector("#party-current-code");if(current)current.onclick=()=>current.select();
+    const invite=dialogRoot()?.querySelector("#party-invite-link");if(invite)invite.onclick=()=>invite.select();
     for(const [index,node]of [...(optionsRoot()?.querySelectorAll("button")??[])].entries()){
       node.dataset.partyAction=buttons[index].key;node.disabled=busy||buttons[index].disabled===true;
       node.classList.add("party-action");node.classList.toggle("party-primary",buttons[index].primary===true);
       if(focus===buttons[index].key&&!node.disabled)node.focus();
     }
   }
+  window.addEventListener("hashchange",receiveInvitation);receiveInvitation();
   return Object.freeze({
     editingCharacter(){if(client&&room?.phase==="lobby")client.ready(false);},
-    destroy(){destroyed=true;button.remove();actions.classList.remove("has-party");if(!starting)client?.close();},
+    destroy(){destroyed=true;window.removeEventListener("hashchange",receiveInvitation);button.remove();actions.classList.remove("has-party");if(!starting)client?.close();},
   });
 }
