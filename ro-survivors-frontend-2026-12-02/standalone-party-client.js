@@ -84,6 +84,7 @@ export async function openParty({serverUrl,profile,code=null,trip=PARTY_DEFAULT_
     if(!value||value.v!==PARTY_VERSION||value.code!==credentials.code||!Array.isArray(value.members))return;
     room=value;if(room.phase==="lobby")afterRun=false;onRoom(room);
   }
+  function started(){if(room.run!==lastRun){lastRun=room.run;onStart(room);}}
   function receive(message){
     if(closed)return;
     lastPacketAt=Date.now();
@@ -93,11 +94,13 @@ export async function openParty({serverUrl,profile,code=null,trip=PARTY_DEFAULT_
         reportsAway=message.away===true;if(documentImpl?.visibilityState==="hidden")reportAway();
         if(callbacks&&room.phase!=="lobby")raw({t:"runReady"});
         else if(!callbacks&&afterRun&&room.phase==="finished")raw({t:"lobby"});
+        // A reloaded page comes back to a battle that is still going: rejoin it
+        // instead of waiting in the south gate for a start that already happened.
+        else if(!callbacks&&room.phase==="running")started();
         break;
       case "room": update(message.room);break;
       case "start":
-        update(message.room);
-        if(room.run!==lastRun){lastRun=room.run;onStart(room);}
+        update(message.room);started();
         break;
       case "runWelcome":
         if(!callbacks)break;
