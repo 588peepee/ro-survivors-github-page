@@ -10,6 +10,7 @@ import { hasFalcon as hasFalcon$ } from "../standalone-falcon.js";
 import { installSaveTransfer } from "../save-transfer.js";
 import { prepareSouthGateMap, mountSouthGateTown } from "../standalone-town.js";
 import { PARTY_STAGES, validatePartyTrip } from "../standalone-party-protocol.js";
+import { quickPartyTrip } from "../standalone-town-quick-party.js";
 import { capturePendingPartyDamage, takePendingPartyDamage, createSharedPartyLoot, partyAwayHostText } from "../standalone-party-combat.js";
 import { showPartyLootDrop, clearPartyLootDrops } from "../standalone-party-loot-feed.js";
 import { createStandaloneJeweler } from "../standalone-jeweler.js";
@@ -5674,6 +5675,17 @@ function chooseStandalonePartyTrip(characterId, done, cancel) {
     Hg(current, stage, propose);
   }, { party: true, only: standalonePartyStages, canSkip: () => false, onSkip: () => {}, onClose: cancel });
 }
+// Quick party asks only for the map: it always runs Normal mode with the
+// default settings at 1x speed, so everyone who picks that map can match.
+function chooseStandaloneQuickTrip(characterId, done, cancel) {
+  const character = st(characterId);
+  if (!character) return cancel();
+  EG(character, stage => {
+    const trip = quickPartyTrip(stage);
+    if (!trip) { qe("快速組隊", "這個地圖目前不開放組隊。", [{ label: "確定", primary: true, run: cancel }]); return; }
+    done(trip);
+  }, { party: true, only: standalonePartyStages, canSkip: () => false, onSkip: () => {}, onClose: cancel });
+}
 function standalonePartyTripSummary(characterId, trip) {
   try { return GV(characterId, trip, true); } catch { return null; }
 }
@@ -5806,6 +5818,7 @@ async function enterStandaloneSouthGate(characterId, onBack, options = {}) {
         stageName: stage => Th(stage),
         jobName: look => La(_e(look.promotion ?? look.job), look.gender),
         chooseTrip: (done,cancel) => chooseStandalonePartyTrip(characterId,done,cancel),
+        chooseQuickTrip: (done,cancel) => chooseStandaloneQuickTrip(characterId,done,cancel),
         onStart: (client,room) => { void startStandaloneParty(characterId,client,room,onBack); },
         onError: text => { if (W?.standaloneParty) W.events.onLoot(text); },
         resume,
@@ -5892,14 +5905,14 @@ window.addEventListener("ro-perf-toggle",()=>{
   townEntry.onkeydown = event => {
     if (event.key === "Enter" || event.key === " ") event.stopPropagation();
   };
-  // Quick party from the central plaza: pick map and difficulty here, then
-  // match in the south gate with players who chose the same.
+  // Quick party from the central plaza: pick the map here, then match in the
+  // south gate with players who chose the same map.
   const quickEntry = document.getElementById("lobby-quick");
   if (quickEntry) {
     quickEntry.hidden = !isStandaloneGame();
     quickEntry.onclick = () => {
       if (ce?.map.name !== Hf || southGateOpening) return;
-      chooseStandalonePartyTrip(a, trip => {
+      chooseStandaloneQuickTrip(a, trip => {
         const blocked = canStartStandaloneParty(a, trip);
         if (blocked) { qe("快速組隊", `<p>${blocked}</p>`, [{ label: "確定", primary: true }]); return; }
         void enterStandaloneSouthGate(a, () => void os(a), { quickTrip: trip });
