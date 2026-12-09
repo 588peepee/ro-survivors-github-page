@@ -12,7 +12,7 @@ import { mountTownPartyInvites } from "./standalone-town-party.js";
 import { mountStandaloneParty } from "./standalone-party-ui.js";
 import { mountPartyWindow } from "./standalone-party-window.js";
 import { mountTownCaptain } from "./standalone-town-captain.js";
-import { mountTownServices } from "./standalone-town-services.js";
+import { mountTownServices, requestSoloLaunch } from "./standalone-town-services.js";
 export { townArrivalPoint } from "./standalone-town-services.js";
 import { createQuickParty, markQuickPartyClient, isQuickPartyClient } from "./standalone-town-quick-party.js";
 
@@ -302,7 +302,9 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
   quickEntry.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" ")event.stopPropagation();});
   syncQuickEntry();
   if(!disposed&&captain)captainUI=mountTownCaptain({...captain,lobby,area,getParty:()=>partyUI,onQuick:quickParty?chooseQuick:null,getQuick:()=>quickParty});
-  if(!disposed&&services)servicesUI=mountTownServices({lobby,area,services});
+  if(!disposed&&services)servicesUI=mountTownServices({lobby,area,services,context:{
+    solo:(title,launch)=>requestSoloLaunch({getParty:()=>partyUI,showDialog:captain?.showDialog??party?.showDialog,title,launch}),
+  }});
   if (!disposed) void boot();
   if(!disposed&&quick)startQuick(quick);
   return Object.freeze({ id, area, dispose: () => lobby.destroy() });

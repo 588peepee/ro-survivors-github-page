@@ -1,4 +1,4 @@
-import {TOWN_PLAZA_LAYOUT,townPlazaPosition} from './standalone-town-services.js';
+import {TOWN_PLAZA_LAYOUT,townPlazaPosition,soloLaunchBlock,requestSoloLaunch} from './standalone-town-services.js';
 // A second entrance to existing expedition and party flows. The NPC is local
 // map scenery, never a Presence participant or a separate copy of the rules.
 // He stands in the south gate's plaza arcs beside the other service NPCs.
@@ -6,11 +6,7 @@ export function townCaptainPosition(area){
   return townPlazaPosition(area,'captain');
 }
 
-export function captainSoloBlock(party){
-  if(party?.working)return '正在處理組隊或出發，請稍候。';
-  if(party?.room)return '請先離開目前隊伍，再進行單人遠征。';
-  return null;
-}
+export const captainSoloBlock=soloLaunchBlock;
 
 export function mountTownCaptain({lobby,area,getParty,onSolo,showDialog,optionsRoot,hasNewStage=()=>false,onQuick=null,getQuick=()=>null}){
   let destroyed=false;
@@ -23,18 +19,9 @@ export function mountTownCaptain({lobby,area,getParty,onSolo,showDialog,optionsR
   }
   function chooseSolo(){
     if(destroyed)return;
-    const party=getParty();
-    if(party?.working){showDialog('遠征隊長','<p>正在處理組隊或出發，請稍候再試。</p>',[{label:'返回南門'}]);return;}
-    if(party?.room){
-      showDialog('單人遠征','<p>你目前已有隊伍。進行單人遠征需要先離隊，隊友不會跟隨出發。</p>',[
-        {label:'留在隊伍',run:open},
-        {label:'離隊並選擇單人關卡',primary:true,run:()=>{
-          if(party.leave()){onSolo(()=>captainSoloBlock(getParty()));}
-          else showDialog('遠征隊長','<p>隊伍正在出發，請稍候。</p>',[{label:'確定'}]);
-        }},
-      ]);decorate(['cancel-solo','leave-solo'],[],['leave-solo']);return;
-    }
-    onSolo(()=>captainSoloBlock(getParty()));
+    const result=requestSoloLaunch({getParty,showDialog,title:'單人遠征',npcTitle:'遠征隊長',closeLabel:'返回南門',
+      text:'<p>你目前已有隊伍。進行單人遠征需要先離隊，隊友不會跟隨出發。</p>',leaveLabel:'離隊並選擇單人關卡',onStay:open,launch:onSolo});
+    if(result==='room')decorate(['cancel-solo','leave-solo'],[],['leave-solo']);
   }
   function open(){
     if(destroyed)return;stop();
