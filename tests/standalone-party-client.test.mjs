@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {WebSocket} from "ws";
 import {createPartyServer} from "../server/party-server.mjs";
-import {openParty,partyServerURL,partyHeartbeat,savedParty} from "../ro-survivors-frontend-2026-12-02/standalone-party-client.js";
+import {openParty,partyServerURL,partyHeartbeat,savedParty,waitingPartyBattle} from "../ro-survivors-frontend-2026-12-02/standalone-party-client.js";
 import {PARTY_VERSION} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 
 const profile=name=>({name:"玩家"+name,look:{job:"swordsman",gender:"m",equip:{}}});
@@ -130,6 +130,7 @@ test("a reloaded page reconnects to its saved slot and role instead of joining a
     onError:reason=>errors.push(reason)});
   await until(()=>again.online&&again.room?.members.every(m=>m.online));
   assert.equal(again.me,1);assert.equal(again.room.leader,1);assert.equal(again.room.members.length,2);
+  assert.equal(waitingPartyBattle(url,profile("甲").name,storeB),null,"a lobby has no battle to go back to");
   again.close();
   assert.equal(savedParty(url,profile("甲").name,storeB),null,"leaving forgets the slot");
   // A slot the service no longer holds fails as expired and is forgotten.
@@ -155,6 +156,11 @@ test("a page reloaded during a battle goes back into that battle",async t=>{
   const storeB=memoryStorage(storeA.entries());
   blocked=true;sockets[0].terminate();
   await until(()=>b.room.members.some(m=>m.mid===1&&!m.online));
+  const waiting=waitingPartyBattle(url,profile("甲").name,storeB);
+  assert.equal(waiting?.code,a.room.code,"the plaza can offer the battle this tab dropped out of");
+  assert.equal(waiting.hold,180000,"the service says how long a battle holds the slot");
+  assert.equal(waitingPartyBattle(url,profile("乙").name,storeB),null,"only for the same character");
+  assert.equal(waitingPartyBattle(url,profile("甲").name,storeB,waiting.at+176000),null,"not once the slot is about to go");
   const restarted=[];
   const again=await openParty({serverUrl:url,profile:profile("甲"),saved:savedParty(url,profile("甲").name,storeB),WebSocketImpl:class extends WebSocket{constructor(target){super(target,{origin:"http://127.0.0.1"});}},storage:storeB,
     onStart:room=>restarted.push(room)});t.after(()=>again.close());
@@ -164,6 +170,8 @@ test("a page reloaded during a battle goes back into that battle",async t=>{
   await until(()=>link.online&&welcomes.length===1);
   assert.equal(welcomes[0].me,1);assert.deepEqual(welcomes[0].mates.map(m=>m.mid),[2]);
   assert.equal(restarted.length,1,"rejoining the battle does not start it twice");
+  // Leaving the party forgets it, so nothing is offered afterwards.
+  again.close();assert.equal(waitingPartyBattle(url,profile("甲").name,storeB),null);
 });
 
 test("heartbeat drops the connection only after a ping goes unanswered",()=>{
