@@ -357,7 +357,49 @@ try{
   for(const person of people)await person.page.evaluate(()=>{window.__partyTest.world().autoPick=false;});
   await host.page.evaluate(()=>{const w=window.__partyTest.world();w.gainExp((w.expNext-w.exp+0.1)/w.coop.expMult(w.stats.expMult));});
   for(const person of people)await person.page.waitForFunction(()=>window.__partyTest.world().state==="levelup");
-  for(const person of people){await person.page.evaluate(()=>window.__partyTest.choose());await person.page.waitForTimeout(100);}
+  // Choosing never pauses a party battle: the picker's own clock keeps running,
+  // and whoever has already picked keeps fighting without waiting for the rest.
+  for(const person of people){const before=await person.page.evaluate(()=>window.__partyTest.world().time);await person.page.waitForFunction(t=>window.__partyTest.world().time>t+0.2,before);}
+  // The picker is a compact row that leaves the fight visible and only its buttons take input.
+  const pickerLayout=page=>page.evaluate(()=>{
+    const cards=[...document.querySelectorAll("#pk-cards .pk-card")].map(card=>card.getBoundingClientRect()),first=cards[0];
+    const tops=cards.map(card=>card.top);
+    return{count:cards.length,rows:Math.max(...tops)-Math.min(...tops)<first.height/2?1:2,top:Math.min(...cards.map(card=>card.top)),bottom:Math.max(...cards.map(card=>card.bottom)),
+      backdrop:getComputedStyle(document.getElementById("picker")).pointerEvents,card:{x:first.x+first.width/2,y:first.y+first.height/2},x:window.__partyTest.world().player.x};
+  });
+  await a.page.waitForTimeout(1800);
+  const desktopPicker=await pickerLayout(a.page),phonePicker=await pickerLayout(c.page);
+  await a.page.screenshot({path:fileURLToPath(new URL("party-picker-desktop.png",results)),animations:"disabled"});
+  await c.page.screenshot({path:fileURLToPath(new URL("party-picker-mobile.png",results)),animations:"disabled"});
+  report.pickerLayouts={desktop:desktopPicker,phone:phonePicker};
+  assert.equal(await c.page.locator("#pk-timer").evaluate(el=>getComputedStyle(el,"::after").content),'" (可按數字鍵選取)"');
+  for(const layout of [desktopPicker,phonePicker]){assert.ok(layout.count>=1);assert.equal(layout.rows,1);assert.equal(layout.backdrop,"none");}
+  assert.ok(desktopPicker.top>900/2,"desktop cards sit below the player");
+  assert.ok(phonePicker.bottom<844/2,"phone cards sit above the player");
+  // A keyboard picks with number keys; whoever has picked keeps fighting without waiting for the rest.
+  await a.page.keyboard.press("1");
+  await a.page.waitForFunction(()=>window.__partyTest.world().state==="playing");
+  await a.page.waitForTimeout(300);
+  assert.equal(await a.page.evaluate(()=>window.__partyTest.world().state),"playing");
+  assert.equal(await a.page.locator("#party-wait:not(.hidden)").count(),0);
+  for(const person of [b,c])assert.equal(await person.page.evaluate(()=>window.__partyTest.world().state),"levelup");
+  report.levelChoicesKeepBattleRunning=true;
+  // On a phone one finger keeps steering with the floating joystick while another taps a card.
+  const stick={x:60,y:500,id:0};
+  assert.equal(await c.page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.tagName,stick),"CANVAS");
+  const touch=await c.page.context().newCDPSession(c.page);
+  await touch.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[stick]});
+  for(let step=1;step<=6;step++){await touch.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{...stick,x:stick.x+step*12}]});await c.page.waitForTimeout(40);}
+  const held={...stick,x:stick.x+72};
+  await c.page.waitForFunction(x=>window.__partyTest.world().player.x>x+20,phonePicker.x);
+  assert.equal(await c.page.evaluate(()=>window.__partyTest.world().state),"levelup");
+  await touch.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[held,{x:phonePicker.card.x,y:phonePicker.card.y,id:1}]});
+  await c.page.waitForTimeout(60);
+  await touch.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[held]});
+  await c.page.waitForFunction(()=>window.__partyTest.world().state==="playing");
+  await touch.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+  report.secondFingerPicksWhileSteering=true;
+  await b.page.evaluate(()=>window.__partyTest.choose());await b.page.waitForTimeout(100);
   for(const person of people)await person.page.waitForFunction(()=>window.__partyTest.world().state==="playing");
   report.coordinatedLevelChoices=true;
   for(const person of people)await person.page.evaluate(()=>{const w=window.__partyTest.world();w.hp=Math.max(1,w.stats.maxHp/2);});
@@ -365,7 +407,7 @@ try{
   await host.page.evaluate(()=>window.__partyTest.world().collect({kind:'meat',value:10}));
   for(const [index,person] of people.entries())await person.page.waitForFunction(before=>window.__partyTest.world().hp>before,beforeHealing[index]);
   report.sharedHealingPickup=true;
-  await c.page.evaluate(()=>{const w=window.__partyTest.world();w.god=false;w.hurtPlayer(w.stats.maxHp*10,undefined,true);});
+  await c.page.evaluate(()=>{const w=window.__partyTest.world();w.god=false;w.pickShieldUntil=0;w.hurtPlayer(w.stats.maxHp*10,undefined,true);});
   await c.page.waitForFunction(()=>window.__partyTest.world().player.dead);
   const down=await c.page.evaluate(()=>({x:window.__partyTest.world().player.x,y:window.__partyTest.world().player.y}));
   for(const person of [a,b])await person.page.evaluate(pos=>{const w=window.__partyTest.world();w.player.x=pos.x;w.player.y=pos.y;},down);
