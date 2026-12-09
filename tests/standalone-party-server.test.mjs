@@ -33,6 +33,45 @@ async function connect(base,credentials,options={}){
   return {ws,messages,next,send:value=>ws.send(JSON.stringify(value))};
 }
 
+test("health lists independent monitoring IDs, UTC creation times and fresh ages without invitation credentials",async t=>{
+  const start=Date.parse("2026-12-09T00:00:00Z");let at=start;
+  const app=createPartyServer({now:()=>at}),base=await app.listen();t.after(()=>app.close());
+  const health=async()=>{const response=await fetch(base+"/health");assert.equal(response.headers.get("cache-control"),"no-store");return response.json();};
+  const empty=await health();assert.equal(empty.rooms,0);assert.deepEqual(empty.roomDetails,[]);
+  const first=await request(base,"/rooms",{profile:profile("監測甲")});
+  const initial=(await health()).roomDetails[0];
+  assert.equal(initial.id,first.room.id);
+  assert.equal(typeof initial.id,"string");assert.ok(initial.id.length>6);assert.notEqual(initial.id,first.code);
+  assert.deepEqual(Object.keys(initial).sort(),["ageSeconds","createdAt","id"]);
+  assert.equal(initial.createdAt,new Date(start).toISOString());assert.equal(initial.ageSeconds,0);
+  at+=4500;const second=await request(base,"/rooms",{profile:profile("監測乙")});at+=5500;
+  const snapshot=await health();assert.equal(snapshot.rooms,2);assert.equal(snapshot.roomDetails.length,2);
+  assert.deepEqual(snapshot.roomDetails[0],{...initial,ageSeconds:10});
+  assert.notEqual(snapshot.roomDetails[1].id,initial.id);
+  assert.equal(snapshot.roomDetails[1].createdAt,new Date(start+4500).toISOString());assert.equal(snapshot.roomDetails[1].ageSeconds,5);
+  for(const detail of snapshot.roomDetails)assert.deepEqual(Object.keys(detail).sort(),["ageSeconds","createdAt","id"]);
+  const serialized=JSON.stringify(snapshot);
+  for(const secret of [first.token,second.token,first.room.members[0].name,second.room.members[0].name])assert.equal(serialized.includes(secret),false);
+  assert.equal((await request(base,`/rooms/${initial.id}/join`,{profile:profile("不可用監測碼加入")})).status,404);
+  at=start-1000;assert.ok((await health()).roomDetails.every(room=>room.ageSeconds===0),"clock corrections cannot produce negative ages");
+});
+
+test("a room keeps its monitoring identity through membership changes and disappears after the last leave",async t=>{
+  const start=Date.parse("2026-12-09T00:00:00Z");let at=start;
+  const app=createPartyServer({now:()=>at}),base=await app.listen();t.after(()=>app.close());
+  const health=async()=> (await fetch(base+"/health")).json();
+  const owner=await request(base,"/rooms",{profile:profile("監測隊長")});
+  const a=await connect(base,{code:owner.code,mid:owner.mid,token:owner.token});
+  const initial=(await health()).roomDetails[0];
+  const joined=await request(base,`/rooms/${owner.code}/join`,{profile:profile("監測隊友")});
+  assert.equal(joined.room.id,initial.id);
+  const b=await connect(base,{code:joined.code,mid:joined.mid,token:joined.token});at+=3000;
+  const handedOff=b.next(message=>message.t==="room"&&message.room.leader===joined.mid);a.send({t:"leave"});await handedOff;
+  const remaining=await health();assert.equal(remaining.rooms,1);assert.deepEqual(remaining.roomDetails,[{...initial,ageSeconds:3}]);
+  const left=new Promise(resolve=>b.ws.once("close",resolve));b.send({t:"leave"});await left;
+  const empty=await health();assert.equal(empty.rooms,0);assert.deepEqual(empty.roomDetails,[]);
+});
+
 test("three-player room enforces admission, ready state, host authority and live host handoff",async t=>{
   const app=createPartyServer(),base=await app.listen();t.after(()=>app.close());
   const owner=await request(base,"/rooms",{profile:profile("甲")});assert.equal(owner.status,201);
@@ -141,6 +180,8 @@ test("a finished room returns to the lobby for the same team, and a running room
   const clean=c=>({code:c.code,mid:c.mid,token:c.token});
   const owner=await request(base,"/rooms",{profile:profile("甲")}),second=await request(base,`/rooms/${owner.code}/join`,{profile:profile("乙")});
   const a=await connect(base,clean(owner)),b=await connect(base,clean(second));
+  const monitorBefore=(await (await fetch(base+"/health")).json()).roomDetails.find(room=>room.id===owner.room.id);
+  assert.ok(monitorBefore);
   assert.equal(a.messages.find(m=>m.t==="welcome").again,true);
   for(const [peer,mid] of [[a,1],[b,2]]){const ready=peer.next(m=>m.t==="room"&&m.room.members.find(x=>x.mid===mid).ready);peer.send({t:"ready",ready:true});await ready;}
   const started=b.next(m=>m.t==="start");a.send({t:"start"});const firstRun=(await started).room.run;
@@ -149,6 +190,9 @@ test("a finished room returns to the lobby for the same team, and a running room
   const finished=b.next(m=>m.t==="room"&&m.room.phase==="finished");a.send({t:"run",d:{k:"over",win:false}});await finished;
   const lobby=b.next(m=>m.t==="room"&&m.room.phase==="lobby");a.send({t:"lobby"});
   const room=(await lobby).room;
+  const monitorAfter=(await (await fetch(base+"/health")).json()).roomDetails.find(value=>value.id===room.id);
+  assert.equal(room.id,owner.room.id);assert.equal(monitorAfter.createdAt,monitorBefore.createdAt);
+  assert.ok(monitorAfter.ageSeconds>=monitorBefore.ageSeconds,"returning to the lobby does not restart the room age");
   assert.equal(room.run,null);assert.equal(room.leader,1);assert.deepEqual(room.members.map(m=>[m.mid,m.ready]),[[1,false],[2,false]]);
   // The other member returning later is harmless, and the free slot reopens.
   const again=a.next(m=>m.t==="room"&&m.room.phase==="lobby");b.send({t:"lobby"});await again;
