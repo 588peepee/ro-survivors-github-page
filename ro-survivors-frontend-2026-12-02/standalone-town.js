@@ -39,6 +39,7 @@ function createUI(lobby, area, onExit, onCharacter, onRetry, chatUI) {
       <div class="ro-title" role="heading" aria-level="1">普隆德拉南門</div>
       <div class="town-place-body"><strong>南門入口廣場</strong><span id="town-connection" role="status">正在連線…</span><button class="ro-btn small" id="town-retry" type="button" hidden>重新連線</button></div>
     </div>
+    <button class="ro-btn" id="town-quick" type="button" hidden>快速組隊</button>
     <div class="town-actions"><button class="ro-btn" id="town-character" type="button" aria-keyshortcuts="C">人物 <kbd class="desktop-only">C</kbd></button><button class="ro-btn" id="town-exit" type="button">離開廣場</button></div>
     <aside class="town-minimap ro-window" aria-label="南門活動範圍小地圖">
       <div class="ro-title">活動範圍 <span id="town-count">0 人</span></div>
@@ -109,7 +110,7 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
   // instead of staying together like a party the players built themselves.
   const quickEnded = !!party?.resume && isQuickPartyClient(party.resume);
   if (quickEnded) party.resume.close();
-  const partyReady = party ? mountStandaloneParty({...party,resume:quickEnded?null:party.resume,interactionBlocked,actions:ui.root.querySelector(".town-actions"),onChange:state=>partyWindow?.update(state),
+  const partyReady = party ? mountStandaloneParty({...party,resume:quickEnded?null:party.resume,interactionBlocked,actions:ui.root.querySelector(".town-actions"),onChange:state=>{partyWindow?.update(state);syncQuickEntry();},
     onStart:(client,room)=>{if(quickParty?.owns(room))markQuickPartyClient(client);party.onStart(client,room);}}).then(controller => {
     if (disposed) controller?.destroy(); else partyUI = controller;
     if (!disposed && quickEnded) chatUI.system("快速組隊的戰鬥結束，隊伍已解散。想再出發可以再次快速組隊。");
@@ -280,9 +281,14 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
     onPresence:()=>{void network?.refresh?.();},
     // Quick party keeps its own status window: the ordinary party window and
     // the 組隊 button stay out of it until the search ends.
-    onSeeking:active=>ui.root.classList.toggle("quick-party-active",active),
+    onSeeking:active=>{ui.root.classList.toggle("quick-party-active",active);syncQuickEntry();},
     invite:(peerId,key,room)=>partyInvites.inviteQuick(peerId,key,room),
   });
+  // Hidden while searching (its status window takes over) and inside a party.
+  function syncQuickEntry(){
+    const entry=ui.root.querySelector("#town-quick");
+    if(entry)entry.hidden=disposed||!quickParty||quickParty.seeking||!!partyUI?.room;
+  }
   // Quick party from the captain: pick only the map, then match here.
   const startQuick=trip=>{const blocked=quickParty?quickParty.start(trip):"組隊功能目前無法使用。";if(blocked)chatUI.system(blocked);return blocked;};
   const chooseQuick=()=>{
@@ -290,6 +296,11 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
     if(quickParty.seeking){chatUI.system("正在快速組隊中，可在「快速組隊」視窗取消。");return;}
     party.chooseQuickTrip(trip=>{startQuick(trip);},()=>{});
   };
+  // The same quick party, one click away at the top centre of the screen.
+  const quickEntry=ui.root.querySelector("#town-quick");
+  quickEntry.addEventListener("click",()=>{lobby.keys.clear();lobby.movePath=null;chooseQuick();});
+  quickEntry.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" ")event.stopPropagation();});
+  syncQuickEntry();
   if(!disposed&&captain)captainUI=mountTownCaptain({...captain,lobby,area,getParty:()=>partyUI,onQuick:quickParty?chooseQuick:null,getQuick:()=>quickParty});
   if(!disposed&&services)servicesUI=mountTownServices({lobby,area,services});
   if (!disposed) void boot();
