@@ -12,7 +12,7 @@ import { mountTownPartyInvites } from "./standalone-town-party.js";
 import { mountStandaloneParty } from "./standalone-party-ui.js";
 import { mountPartyWindow } from "./standalone-party-window.js";
 import { mountTownCaptain } from "./standalone-town-captain.js";
-import { createQuickParty } from "./standalone-town-quick-party.js";
+import { createQuickParty, markQuickPartyClient, isQuickPartyClient } from "./standalone-town-quick-party.js";
 
 export function prepareSouthGateMap(source, cellSize, tileSize) {
   const area = createTownArea(source.walk, cellSize);
@@ -102,9 +102,15 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
   const partyInvites = party ? mountTownPartyInvites({lobby,getNetwork:()=>network,getParty:()=>partyUI,system:chatUI.system,whisperTo:chatUI.whisperTo,getQuick:()=>quickParty}) : null;
   const interactionBlocked=()=>[...document.querySelectorAll('.overlay:not(.hidden)')].some(node=>node.id!=='loading'&&!(node.id==='npc-dialog'&&node.querySelector('.standalone-party')));
   const partyWindow = party ? mountPartyWindow({root:ui.root,jobName:party.jobName,stageName:party.stageName,onOpen:()=>partyUI?.open(),onReady:()=>partyUI?.toggleReady(),onLeave:()=>partyUI?.quit(),guard:()=>{lobby.keys.clear();lobby.movePath=null;}}) : null;
-  const partyReady = party ? mountStandaloneParty({...party,interactionBlocked,actions:ui.root.querySelector(".town-actions"),onChange:state=>partyWindow?.update(state)}).then(controller => {
+  // A quick-party match lasts one battle: back in the south gate it breaks up
+  // instead of staying together like a party the players built themselves.
+  const quickEnded = !!party?.resume && isQuickPartyClient(party.resume);
+  if (quickEnded) party.resume.close();
+  const partyReady = party ? mountStandaloneParty({...party,resume:quickEnded?null:party.resume,interactionBlocked,actions:ui.root.querySelector(".town-actions"),onChange:state=>partyWindow?.update(state),
+    onStart:(client,room)=>{if(quickParty?.owns(room))markQuickPartyClient(client);party.onStart(client,room);}}).then(controller => {
     if (disposed) controller?.destroy(); else partyUI = controller;
-    if (!disposed && controller?.room && party.resume) chatUI.system("戰鬥結束，隊伍仍保留。全員準備後，隊長可以再次出發；不想繼續可在組隊視窗離開隊伍。");
+    if (!disposed && quickEnded) chatUI.system("快速組隊的戰鬥結束，隊伍已解散。想再出發可以再次快速組隊。");
+    else if (!disposed && controller?.room && party.resume) chatUI.system("戰鬥結束，隊伍仍保留。全員準備後，隊長可以再次出發；不想繼續可在組隊視窗離開隊伍。");
   }).catch(error => { party.resume?.close(); console.warn("[party] Could not mount", error.name); }) : Promise.resolve();
   chatUI.system("歡迎來到南門入口廣場。請在小地圖標示的範圍內活動。");
   const makeMotion = () => {
