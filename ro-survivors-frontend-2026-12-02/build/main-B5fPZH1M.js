@@ -1183,19 +1183,24 @@ class Sz{constructor(e){w(this,"buffed",[]);w(this,"tick",0);w(this,"totems",[])
   if(e.def.boss){this.bossKills++,this.rareBossDown(e),e.def.boss==="mvp"&&!this.mvpsKilled.includes(e.def.id)&&this.mvpsKilled.push(e.def.id),((b=this.script.gate)==null?void 0:b.boss)===e.def.id&&this.openGate();for(let k=0;k<12;k++)this.dropGem(e.x+(ge()-.5)*120,e.y+(ge()-.5)*80,Math.ceil(e.def.exp/12));this.dropMeat(e.x,e.y,2),this.dropPickup("zeny",e.x+20,e.y-10,Math.round(e.def.exp*.6)*this.partyZeny(e)),this.bosses=this.bosses.filter(k=>k!==e),this.events.onBosses(this.bosses);for(const k of r)k.speedMult*=1.2,k.damage=Math.round(k.damage*1.25),(v=this.bossBrains.get(k))==null||v.enrage(this),this.events.onAnnounce(d("¡{name} se enfurece!",{name:d(k.def.name)}));e.def.boss==="mvp"&&!this.bosses.some(k=>k.def.boss==="mvp")&&H.music(this.script.bgm),(x=this.story)==null||x.onKill(e)}else{const k=this.coop&&!e.elite?1/this.coop.partyScale().count:1,M=e.def.exp*e.gemMult*k,E=L=>k<1?Math.floor(L+ge()):Math.max(1,Math.round(L)),$=E(M*(e.elite?5:1));$>0&&this.dropGem(e.x,e.y,$);const C=ge()<this.stats.extraGemChance?E(M):0;if(C>0&&this.dropGem(e.x+12,e.y+6,C),e.elite?(this.dropPickup("chest",e.x,e.y+6,0),this.dropMeat(e.x-14,e.y+4),this.dropPickup("zeny",e.x+16,e.y-8,(15+e.def.exp*3)*this.partyZeny(e))):(ge()<.22&&this.dropPickup("zeny",e.x-8,e.y+4,(1+Math.ceil(e.def.exp/2))*this.partyZeny(e)),!this.isStory&&ge()<f7*k&&this.dropPickup("chest",e.x,e.y+6,0)),ge()<(e.elite?m7:p7)&&this.dropPickup("magnet",e.x+6,e.y-12,0),!e.elite){const L=this.time-this.lastMeatAt>(this.isStory?A7:E7)&&this.hp<this.stats.maxHp*.4,T=S7*this.stats.potionDropMult*(this.isStory?T7:1);(L||ge()<T)&&this.dropMeat(e.x+10,e.y)}}e.elite&&this.spreadAroundChest(s)}mysteryDrop(e,t,s,n){const o=this.dropCap,i=!!e.def.boss,r=i&&!!this.script.season,l=this.killsBy.get(e.def.id)??1,c=this.dropSeed,u=f=>c!==null?rr(c,e.def.id,l,f):ge();t&&!r&&!(i&&this.difficulty.easy===1)&&this.mysteryCards<o.card&&u(1)<(i?kl.boss:this.difficulty.easy===1?kl.mob*Lk:kl.mob)*s&&(this.mysteryCards++,this.dropMystery(e,1,l,t));const h=i?Math.max(1,e.def.lootRolls??1):1;if(i&&c!==null&&!r&&this.itemTier()>=L5)for(let f=0;f<h;f++)this.dropJewel(e,(l-1)*h+f+1,c);let m=this.gearOdds.get(e.def.id);if(m===void 0){let f=1;for(const g of qi[e.def.id]??[])f*=1-Math.min(1,ry(g.id,g.rate,i)*n);m=1-f,this.gearOdds.set(e.def.id,m)}if(!(m<=0)){if(i){const f=e.def.group??e.def.id;for(let g=0;g<h;g++){const y=(l-1)*h+g+1,p=this.bossDrops.get(f)??0;if(p>=(o.boss[f]??0))return;(c!==null?rr(c,e.def.id,y,0):ge())>=m||(this.bossDrops.set(f,p+1),this.dropMystery(e,0,y,t))}return}else{if(this.mobLoot>=o.mob||u(0)>=m)return;this.mobLoot++}this.dropMystery(e,0,l,t)}}dropMystery(e,t,s,n){var i;if(this.dropSeed!==null)return this.dropSeeded(e,t,s,n);const o=this.dropsBy.get(e.def.id)??[0,0];o[t]++,this.dropsBy.set(e.def.id,o),(i=this.onDrop)==null||i.call(this,!!e.def.boss),this.dropPickup("mystery",e.x+(ge()-.5)*60,e.y+10+ge()*20,0,Ux(e.def.id),t,e.def.id)}dropsOut(){return this.dropSeed!==null?Object.fromEntries(this.dropsIdx):Object.fromEntries(this.dropsBy)}dropSeeded(e,t,s,n){var u;const o=this.dropSeed,i=e.def.id,r=this.dropsIdx.get(i)??[[],[],[]];let l,c;if(t){if(!n)return;l=n,c=Gn,r[1].push(s)}else{const h=!!e.def.boss,m=(qi[i]??[]).filter(y=>!Du(y.id)).map(y=>[y.id,ry(y.id,y.rate,h)]);if(l=bP(rr(o,i,s,2),m),l===null)return;const f=Math.round(Math.max(0,this.stats.discovery)*1e3),g=e.def.boss==="mvp"?Fr:e.def.boss==="mini"?iy:0;c=jk(rr(o,i,s,3),GS,g,f/1e3,this.difficulty.easy===1,this.t3n,this.t3Loot),r[0].push(s),r[2].push(f)}this.dropsIdx.set(i,r),(u=this.onDrop)==null||u.call(this,!!e.def.boss),this.dropPickup("drop",e.x+(ge()-.5)*60,e.y+10+ge()*20,t,l,c,i)}
 rollT3GearQuality(minimum){
   // Tier 3 standalone gear: Common 55 / Uncommon 25 / Rare 13 / Epic 6.6 / Legendary 1.5, raised by discovery.
-  // Normal difficulty discounts the lowest droppable tier (mob x0.6, mini x0.75, MVP x0.9);
-  // each check adds +50% Legendary; Relic opens at 2 checks (1%/2%/3% of drops for mobs, x2 minis, x3 MVPs).
+  // `minimum` is the enemy's usual floor (mob 0, mini 1, MVP 2); on normal difficulty minis start at Rare and MVPs at Epic.
+  // Normal difficulty discounts that lowest tier (mob x0.6, mini x0.75, MVP x0.9), then Common and Uncommon x0.385 and Rare x0.55;
+  // each check adds +50% Legendary; Relic opens at 1 check (1% of drops per check for mobs, x2 minis, x3 MVPs).
+  // Those shares come proportionally out of Common..Epic, and each tier is capped at 90% of the tier below,
+  // so a higher quality is never more likely than a lower one, at any discovery.
   const easy=this.difficulty.easy===1,checks=easy?0:this.t3n;
+  const enemy=Math.max(0,Math.min(2,minimum)),floor=easy?enemy:[0,2,3][enemy];
   const raw=Math.max(0,this.stats.discovery),discovery=raw/(1+raw);
-  const w=[55,25,13,6.6,1.5,0].map((weight,tier)=>tier>=minimum?weight*Math.pow(1+discovery,tier):0);
-  const take=amount=>{for(let tier=0;tier<4&&amount>0;tier++){const cut=Math.min(w[tier],amount);w[tier]-=cut;amount-=cut;}};
-  if(!easy)w[minimum]*=minimum>=2?.9:minimum===1?.75:.6;
+  const w=[55,25,13,6.6,1.5,0].map((weight,tier)=>tier>=floor?weight*Math.pow(1+discovery,tier):0);
+  const take=amount=>{const below=w[0]+w[1]+w[2]+w[3];if(below<=0)return;const keep=Math.max(.01,1-amount/below);for(let tier=0;tier<4;tier++)w[tier]*=keep;};
+  if(!easy){w[floor]*=[.6,.75,.9][enemy];w[0]*=.385;w[1]*=.385;w[2]*=.55;}
   if(checks>0){take(w[4]*.5*checks);w[4]*=1+.5*checks;}
-  if(checks>=2){const relic=w.reduce((a,b)=>a+b,0)*[.01,.02,.03][Math.min(minimum,2)]*(checks-1)*(1+4*discovery);take(relic);w[5]=relic;}
+  if(checks>=1){const relic=w.reduce((a,b)=>a+b,0)*[.01,.02,.03][enemy]*checks*(1+4*discovery);take(relic);w[5]=relic;}
   if(easy){const keep=[1,1,1,.7,.33,.33];let lost=0,kept=0;for(let tier=0;tier<6;tier++)keep[tier]<1?lost+=w[tier]*(1-keep[tier]):kept+=w[tier];if(lost&&kept){const lift=(kept+lost)/kept;for(let tier=0;tier<6;tier++)w[tier]*=keep[tier]<1?keep[tier]:lift;}}
+  for(let tier=floor+1;tier<6;tier++)if(w[tier]>w[tier-1]*.9)w[tier]=w[tier-1]*.9;
   let pick=ge()*w.reduce((a,b)=>a+b,0);
   for(let tier=0;tier<6;tier++){pick-=w[tier];if(pick<0)return tier;}
-  return minimum;
+  return floor;
 }
 dropJewel(enemy,rollIndex,seed){
   const enemyId=enemy.def.id;
