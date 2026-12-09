@@ -357,7 +357,18 @@ try{
   for(const person of people)await person.page.evaluate(()=>{window.__partyTest.world().autoPick=false;});
   await host.page.evaluate(()=>{const w=window.__partyTest.world();w.gainExp((w.expNext-w.exp+0.1)/w.coop.expMult(w.stats.expMult));});
   for(const person of people)await person.page.waitForFunction(()=>window.__partyTest.world().state==="levelup");
-  for(const person of people){await person.page.evaluate(()=>window.__partyTest.choose());await person.page.waitForTimeout(100);}
+  // Choosing never pauses a party battle: the picker's own clock keeps running,
+  // and whoever has already picked keeps fighting without waiting for the rest.
+  for(const person of people){const before=await person.page.evaluate(()=>window.__partyTest.world().time);await person.page.waitForFunction(t=>window.__partyTest.world().time>t+0.2,before);}
+  const [firstPicker,...laterPickers]=people;
+  await firstPicker.page.evaluate(()=>window.__partyTest.choose());
+  await firstPicker.page.waitForFunction(()=>window.__partyTest.world().state==="playing");
+  await firstPicker.page.waitForTimeout(300);
+  assert.equal(await firstPicker.page.evaluate(()=>window.__partyTest.world().state),"playing");
+  assert.equal(await firstPicker.page.locator("#party-wait:not(.hidden)").count(),0);
+  for(const person of laterPickers)assert.equal(await person.page.evaluate(()=>window.__partyTest.world().state),"levelup");
+  report.levelChoicesKeepBattleRunning=true;
+  for(const person of laterPickers){await person.page.evaluate(()=>window.__partyTest.choose());await person.page.waitForTimeout(100);}
   for(const person of people)await person.page.waitForFunction(()=>window.__partyTest.world().state==="playing");
   report.coordinatedLevelChoices=true;
   for(const person of people)await person.page.evaluate(()=>{const w=window.__partyTest.world();w.hp=Math.max(1,w.stats.maxHp/2);});
