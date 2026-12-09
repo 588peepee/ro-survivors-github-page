@@ -1167,7 +1167,8 @@ class Sz{constructor(e){w(this,"buffed",[]);w(this,"tick",0);w(this,"totems",[])
     for(let roll=0;roll<rolls;roll++){
       for(const gear of gearTable){
         if(!f&&this.mobLoot>=Fl(i))break;
-        if(!(ge()<ry(gear.id,gear.rate,f)*i))continue;
+        // Standalone mobs roll each gear entry at twice the upstream chance; bosses keep theirs.
+        if(!(ge()<ry(gear.id,gear.rate,f)*i*(f?1:2)))continue;
         // Upstream's 4th flag returns a top-tier placeholder for server-identified tier 3 gear,
         // so standalone tier 3 loot rolls its own tuned weights instead.
         const quality=this.t3Loot?this.rollT3GearQuality(m):BE(m,this.difficulty.easy===1,this.t3n,false);
