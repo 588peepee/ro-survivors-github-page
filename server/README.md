@@ -64,7 +64,7 @@ docker compose --env-file server/.env -f server/compose.yml up -d --build
 {"enabled": true, "serverUrl": "https://你的戰鬥域名/"}
 ```
 
-然後在根目錄執行 `npm run precache` 與 `npm run check:light`，再依原本發布流程部署遊戲。沒有戰鬥服務時保留 `enabled: false`，南門不顯示組隊入口。
+然後在根目錄執行 `npm run check:light`，再依原本發布流程部署遊戲；離線快取版本會在部署時自動計算。沒有戰鬥服務時保留 `enabled: false`，南門不顯示組隊入口。
 
 ## 斷線與資料
 
