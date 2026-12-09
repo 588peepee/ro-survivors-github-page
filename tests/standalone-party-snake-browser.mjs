@@ -24,7 +24,10 @@ const main=await readFile(new URL("../ro-survivors-frontend-2026-12-02/build/mai
 const town=JSON.parse(await readFile(new URL("../ro-survivors-frontend-2026-12-02/standalone-town-config.json",import.meta.url),"utf8"));
 town.room+="-party-snake-"+crypto.randomUUID().slice(0,8);town.chatRelay={...town.chatRelay,enabled:false};
 const townBus=await townRealtimeFixture();
+// Fresh test characters have no gear: lift the festival's gearscore 500 gate in
+// these pages only (the gate itself is covered by the stage picker).
 const hook=`
+We.find(stage=>stage.id==="louyang").gsMin=0;
 window.__qpTest={world:()=>W,lobby:()=>ce,sheet:id=>{try{return!!re.sheetInfo(id)}catch{return false}},incense:()=>Pt().materials[ku]??0,giveIncense(n){const s=Pt();Yo({...s,materials:{...s.materials,[ku]:n}});uT(!0);},
  make(name,job){const c={...OI(job),id:crypto.randomUUID(),name,slot:0,job,look:{gender:'m',hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:1,jobLevel:1};io(c);window.dispatchEvent(new Event('ro-local-save-imported'));}};`;
 const report={errors:[]};let browser;const people=[];
