@@ -81,3 +81,5 @@
 @media (max-height: 450px) {
   .in-south-gate-town .town-minimap { display: none; }
 }
+.in-south-gate-town .town-service-name { cursor: pointer; pointer-events: auto; }
+.in-south-gate-town .town-service-name:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
