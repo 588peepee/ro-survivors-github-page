@@ -9,6 +9,7 @@ import { talentRowRequirement } from "./soul_linker-JI7_ZzFw.js";
 import { hasFalcon as hasFalcon$ } from "../standalone-falcon.js";
 import { installSaveTransfer } from "../save-transfer.js";
 import { prepareSouthGateMap, mountSouthGateTown } from "../standalone-town.js";
+import { waitingStandalonePartyBattle } from "../standalone-party-ui.js";
 import { PARTY_STAGES, validatePartyTrip } from "../standalone-party-protocol.js";
 import { quickPartyTrip, QUICK_PARTY_STAGES } from "../standalone-town-quick-party.js";
 import { capturePendingPartyDamage, takePendingPartyDamage, createSharedPartyLoot, partyAwayHostText } from "../standalone-party-combat.js";
@@ -5783,6 +5784,22 @@ async function startStandaloneParty(characterId, client, room, onBack) {
     console.warn("[party] Could not start", error.name);
   }
 }
+// A party battle this tab dropped out of (a reload, a lost connection) is still
+// held for this character: offer to go back. The south gate reconnects to the
+// saved slot and rejoins the running battle on its own.
+async function offerStandalonePartyRejoin(characterId, plaza) {
+  const character = st(characterId);
+  if (!character || character.dev || !isStandaloneGame()) return;
+  const waiting = await waitingStandalonePartyBattle(character.name);
+  if (!waiting || ce !== plaza || ce?.map.name !== Hf || W || southGateOpening || standalonePartyLaunch || Ah(characterId)) return;
+  const minutes = Math.max(1, Math.ceil(waiting.left / 60000));
+  qe("組隊戰鬥", `<p>這個角色有一場組隊戰鬥還在進行中，可以回到隊友身邊繼續戰鬥。</p><p>約 ${minutes} 分鐘內沒回去就會離開隊伍；在廣場開始單人遠征也會放棄這場組隊戰鬥。回到戰鬥時會重新加入戰場，之前的等級與技能不會保留。</p>`, [
+    { label: "留在廣場" },
+    { label: "回到戰鬥", primary: true, run: () => {
+      if (ce === plaza && ce?.map.name === Hf) void enterStandaloneSouthGate(characterId, () => void os(characterId));
+    } },
+  ]);
+}
 async function enterStandaloneSouthGate(characterId, onBack, options = {}) {
   const kept = standalonePartyResume; standalonePartyResume = null;
   const resume = kept?.characterId === characterId ? kept.client : (kept?.client.close(), null);
@@ -5939,6 +5956,7 @@ window.addEventListener("ro-perf-toggle",()=>{
   townEntry.onkeydown = event => {
     if (event.key === "Enter" || event.key === " ") event.stopPropagation();
   };
+  if (!Ah(a)) void offerStandalonePartyRejoin(a, ce);
   // Quick party from the central plaza: pick the map here, then match in the
   // south gate with players who chose the same map.
   const quickEntry = document.getElementById("lobby-quick");
