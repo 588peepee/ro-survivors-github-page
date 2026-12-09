@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {WebSocket} from "ws";
-import {createPartyServer,partyOriginMatcher} from "../server/party-server.mjs";
+import {createPartyServer,partyOriginMatcher,PARTY_CLOSE} from "../server/party-server.mjs";
 import {PARTY_VERSION} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 
 const profile=name=>({name:"玩家"+name,look:{job:"swordsman",gender:"m",hair:1,hairColor:0,cloth:0,equip:{weapon:1101}}});
@@ -23,8 +23,8 @@ test("allowed origins accept exact sites and one-label wildcards such as every G
   assert.equal(other.status,403);
 });
 async function request(base,path,value){const r=await fetch(base+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({v:PARTY_VERSION,...value})});return {status:r.status,...await r.json()};}
-async function connect(base,credentials){
-  const ws=new WebSocket(base.replace(/^http/,"ws")+"/socket",{origin:"http://127.0.0.1"});
+async function connect(base,credentials,options={}){
+  const ws=new WebSocket(base.replace(/^http/,"ws")+"/socket",{origin:"http://127.0.0.1",...options});
   const messages=[],waiters=[];
   ws.on("message",raw=>{const value=JSON.parse(raw);messages.push(value);for(const waiter of [...waiters])if(waiter.predicate(value)){waiters.splice(waiters.indexOf(waiter),1);clearTimeout(waiter.timer);waiter.resolve(value);}});
   const next=predicate=>new Promise((resolve,reject)=>{const waiter={predicate,resolve,timer:setTimeout(()=>reject(Error("Timed out waiting for room event")),3000)};waiters.push(waiter);});
@@ -232,4 +232,50 @@ test("a host whose tab goes to the background hands the battle to a foreground t
   a.send({t:"away",away:false});c.send({t:"away",away:true});await barrier(a);await barrier(c);
   host=c.next(m=>m.t==="runHost");b.ws.close();assert.equal((await host).mid,1);
   error=a.next(m=>m.t==="error");a.send({t:"away",away:"yes"});assert.equal((await error).error,"bad_request");
+});
+
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const closed=ws=>new Promise(resolve=>ws.once("close",code=>resolve(code)));
+
+test("protocol pongs keep a background tab connected while silent sockets still drop",async t=>{
+  let clock=1_000_000;const logs=[];
+  const app=createPartyServer({now:()=>clock,log:line=>logs.push(line)}),base=await app.listen();t.after(()=>app.close());
+  const owner=await request(base,"/rooms",{profile:profile("甲")}),guest=await request(base,`/rooms/${owner.code}/join`,{profile:profile("乙")});
+  // a stands for a throttled background tab: it sends nothing, but the browser
+  // still answers protocol pings. b answers nothing at all.
+  const a=await connect(base,{code:owner.code,mid:owner.mid,token:owner.token});
+  const b=await connect(base,{code:guest.code,mid:guest.mid,token:guest.token},{autoPong:false});
+  const bClosed=closed(b.ws);
+  for(let step=0;step<3;step++){clock+=6000;await wait(1300);}
+  await bClosed;
+  assert.equal(a.ws.readyState,WebSocket.OPEN,"pong replies count as activity");
+  assert.ok(logs.some(line=>line.startsWith(`party disconnect room=${owner.code} mid=2 code=1006`)),logs.join("\n"));
+  assert.ok(!logs.some(line=>line.includes("mid=1 ")),"the answering tab was never dropped");
+});
+
+test("a rate-limited socket closes with a retryable code and reconnects to its slot",async t=>{
+  const app=createPartyServer(),base=await app.listen();t.after(()=>app.close());
+  const owner=await request(base,"/rooms",{profile:profile("甲")});
+  const credentials={code:owner.code,mid:owner.mid,token:owner.token};
+  const a=await connect(base,credentials),code=closed(a.ws);
+  for(let index=0;index<300;index++)a.send({t:"ping",at:index});
+  assert.equal(await code,PARTY_CLOSE.rate);
+  const again=await connect(base,credentials);
+  assert.equal(again.messages[0].me,owner.mid);
+});
+
+test("the leader keeps the role through the reconnect window and hands it on after",async t=>{
+  let clock=1_000_000;
+  const app=createPartyServer({now:()=>clock}),base=await app.listen();t.after(()=>app.close());
+  const owner=await request(base,"/rooms",{profile:profile("甲")}),guest=await request(base,`/rooms/${owner.code}/join`,{profile:profile("乙")});
+  const credentials={code:owner.code,mid:owner.mid,token:owner.token};
+  let a=await connect(base,credentials);
+  const b=await connect(base,{code:guest.code,mid:guest.mid,token:guest.token});
+  let offline=b.next(m=>m.t==="room"&&m.room.members.some(x=>x.mid===1&&!x.online));a.ws.close();
+  assert.equal((await offline).room.leader,1,"a dropped leader stays leader while it can still reconnect");
+  a=await connect(base,credentials);
+  assert.equal(a.messages[0].room.leader,1);
+  offline=b.next(m=>m.t==="room"&&m.room.members.some(x=>x.mid===1&&!x.online));a.ws.close();await offline;
+  const removed=b.next(m=>m.t==="room"&&m.room.members.length===1);clock+=31000;
+  assert.equal((await removed).room.leader,2,"after the window the role moves to a member who is still here");
 });

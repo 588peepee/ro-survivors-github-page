@@ -52,15 +52,8 @@ export async function runPartyHealingChecks(people,report) {
     assert.equal((await heals(second)).events.length,0);assert.equal((await heals(caster)).hp,1000);
     report.healFullCasterAndRange=true;
 
-    await phase([{hp:100},{hp:100,dx:300},{hp:1000}]);
-    assert.equal(await caster.page.evaluate(()=>{
-      const w=window.__partyTest.world(),skill=w.weapons.find(weapon=>weapon.id==='sanctuary'),fixture=window.__healingFixture;
-      const duration=8*(1+(skill.mod(w).duration??0));
-      fixture.sanctuaryFinished=false;
-      const fired=skill.fire(w);
-      if(fired)w.schedule(duration+0.5,()=>{fixture.sanctuaryFinished=true;});
-      return fired;
-    }),true);
+    await phase([{hp:100},{hp:100,dx:300},{hp:1000}]);assert.equal(await cast('sanctuary'),true);
+    const sanctuaryStart=await Promise.all(people.map(person=>person.page.evaluate(()=>window.__partyTest.world().time)));
     await caster.page.evaluate(x=>{window.__partyTest.world().player.x=x;},anchor.x+400);
     await first.page.waitForFunction(()=>window.__partyTest.world().__healingEvents.length>=2);
     assert.equal((await heals(second)).events.length,0);assert.equal((await heals(caster)).events.length,0);
@@ -72,9 +65,11 @@ export async function runPartyHealingChecks(people,report) {
     const zone=await caster.page.evaluate(()=>window.__partyTest.world().__supportSent.find(effect=>effect.src==='sanctuary'));
     close(zone.area[0],Math.round(anchor.x));close(zone.area[1],Math.round(anchor.y));
     report.sanctuaryFixedZoneAndEntryExit=true;
-    // Sanctuary uses the simulation scheduler. Loaded CI runners can advance
-    // the game slower than wall time; finish its pulses before the potion case.
-    await caster.page.waitForFunction(()=>window.__healingFixture.sanctuaryFinished,null,{timeout:120000});
+    // Let the eight-second ground skill finish on every client. Each frame
+    // advances the game at most 50 ms, so a slow runner's game clock falls
+    // behind the wall clock: wait on each client's own game time instead.
+    for(const [index,person] of people.entries())
+      await person.page.waitForFunction(start=>window.__partyTest.world().time>=start+8.5,sanctuaryStart[index],{timeout:60000});
 
     await phase([{hp:900},{hp:900},{hp:100}]);assert.equal(await cast('potion_pitcher'),true);
     const ownPotion=await heals(caster);assert.equal(ownPotion.events.length,1);const amount=ownPotion.events[0];
