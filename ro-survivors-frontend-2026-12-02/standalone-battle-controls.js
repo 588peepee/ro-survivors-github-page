@@ -12,9 +12,37 @@ export function nextBattleSpeed(speed) {
   return SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
 }
 
+// Auto deity goes to the most-upgraded skill; among equals a marked skill
+// wins, then a random one, like the auto card pick.
+export function pickSkillDeity(game, skills, random = Math.random) {
+  if (!skills?.length) return null;
+  const rank = id => game.weapons?.find(weapon => weapon.id === id)?.rank ?? 0;
+  const best = Math.max(...skills.map(rank));
+  const top = skills.filter(id => rank(id) === best);
+  return top.find(id => game.focused?.has(id)) ?? top[Math.floor(random() * top.length)];
+}
+
+// With auto cards or auto chests on, settle a missing deity (as the in-game
+// wiki says): the open deity picker, or the slot's "!" left from before.
+export function wantsAutoDeity(game) {
+  return !!(game.autoPick || game.autoChest);
+}
+
+function resolveAutoDeity(game, adapters) {
+  if (!wantsAutoDeity(game) || game.hand?.level?.length || game.hand?.chest?.length
+      || !game.needsSkillDeity?.()) return false;
+  if (game.state !== "levelup" && game.state !== "playing") return false;
+  const choice = pickSkillDeity(game, game.skillDeitySkills());
+  if (!choice) return false;
+  if (game.state === "levelup") adapters.closePicker();
+  game.chooseSkillDeity(choice);
+  return true;
+}
+
 // Reuse the current offer, including rerolls, and leave incompatible chest
-// replacements and special choices in the player's hands.
+// replacements in the player's hands.
 export function resolveBattleAutoChoice(game, kind, adapters) {
+  if (game.state === "playing") return resolveAutoDeity(game, adapters);
   if (game.state !== "levelup") return false;
   if (kind === "autoPick" && game.autoPick && game.pendingLevelUps > 0 && game.hand?.level?.length) {
     const choice = adapters.pickLevel(game, game.hand.level);
@@ -33,7 +61,7 @@ export function resolveBattleAutoChoice(game, kind, adapters) {
     game.chooseChest(choice);
     return true;
   }
-  return false;
+  return resolveAutoDeity(game, adapters);
 }
 
 export function canSimplifyBattleDrop(drop) {
@@ -67,7 +95,7 @@ export function mountBattleControls({ game, enabled, text, getSpeed, setSpeed,
   };
   const hints = {
     compact: text("Omite la presentación del botín; conserva los premios.", "Show drops as brief notices; keep every reward.", "略過掉落展示，改用簡短提示；獎勵照常取得。", "Mostra drops em avisos curtos; mantém os prêmios.", "報酬をそのまま獲得し、表示を短い通知にします。"),
-    autoPick: text("Prioriza las habilidades enfocadas; las demás se eligen al azar.", "Prefer focused skills; otherwise choose at random.", "優先選擇已標記的技能，其餘依原規則隨機選擇。", "Prioriza habilidades marcadas; senão escolhe ao acaso.", "指定したスキルを優先し、それ以外はランダムに選びます。"),
+    autoPick: text("Prioriza las habilidades enfocadas; las demás se eligen al azar. La Deity de Nv 20 va a tu skill más mejorada.", "Prefer focused skills; otherwise choose at random. The Lv 20 deity goes to your most-upgraded skill.", "優先選擇已標記的技能，其餘依原規則隨機選擇；Lv 20 神祇自動放到升級最多的技能。", "Prioriza habilidades marcadas; senão escolhe ao acaso. A Deity do Nv 20 vai para a skill mais melhorada.", "指定したスキルを優先し、それ以外はランダムに選びます。Lv 20 の神格は最も強化したスキルに付きます。"),
     autoChest: text("Elige premios compatibles; los reemplazos se eligen a mano.", "Choose compatible rewards; select replacements by hand.", "自動選擇相容獎勵；需要替換現有物品時仍手動選擇。", "Escolhe prêmios compatíveis; trocas são manuais.", "適合する報酬を自動選択し、装備交換は手動で選びます。"),
     speed: text("Cambiar 1× → 2× → 3× → 1×", "Cycle 1× → 2× → 3× → 1×", "點擊切換 1× → 2× → 3× → 1×", "Alternar 1× → 2× → 3× → 1×", "1× → 2× → 3× → 1× の順に切り替え"),
   };

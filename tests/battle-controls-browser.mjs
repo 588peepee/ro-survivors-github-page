@@ -140,6 +140,49 @@ try {
   await page.locator("#drop-reveal").waitFor({state:"hidden"});
   assert.equal(await page.evaluate(() => window.__battleTest.world().state), "playing");
 
+  // Lv 20 deity: the picker stays manual while auto is off; switching auto on
+  // settles the slot's pending "!", and with auto on the picker never opens.
+  const topSkills = () => page.evaluate(() => {
+    const w=window.__battleTest.world();w.level=20;
+    const rank=id=>w.weapons.find(x=>x.id===id)?.rank??0,skills=w.skillDeitySkills();
+    const best=Math.max(...skills.map(rank));
+    return skills.filter(id=>rank(id)===best);
+  });
+  const deityState = () => page.evaluate(() => {const w=window.__battleTest.world();
+    return {state:w.state,deity:w.runItems.skillDeity()?.item??null,pending:w.skillDeityPending,
+      slot:!!document.querySelector("#runitems [data-pick-deity]"),
+      picker:!document.querySelector("#picker").classList.contains("hidden")};});
+  await topSkills();
+  assert.equal(await page.evaluate(() => window.__battleTest.world().askSkillDeity()), true);
+  await page.locator("#picker").waitFor({state:"visible"});
+  await page.waitForTimeout(1200);
+  await page.keyboard.press("1");
+  await page.locator("#picker").waitFor({state:"hidden"});
+  const picked = await deityState();
+  assert.deepEqual([picked.state, picked.pending], ["playing", false], JSON.stringify(picked));
+  assert.ok(picked.deity, JSON.stringify(picked));
+
+  await page.evaluate(() => window.__battleTest.start());
+  const waiting = await topSkills();
+  await page.evaluate(() => window.__battleTest.hud().update());
+  assert.equal((await deityState()).slot, true, "A missing deity shows the slot's pick button");
+  await control("autoPick").click();
+  const filled = await deityState();
+  assert.deepEqual([filled.state, filled.picker], ["playing", false], JSON.stringify(filled));
+  assert.ok(waiting.includes(filled.deity), JSON.stringify({waiting,filled}));
+  await control("autoPick").click();
+
+  await page.evaluate(() => window.__battleTest.start());
+  await control("autoChest").click();
+  const top = await topSkills();
+  assert.equal(await page.evaluate(() => window.__battleTest.world().askSkillDeity()), true);
+  await page.evaluate(() => new Promise(resolve => queueMicrotask(resolve)));
+  const chosen = await deityState();
+  assert.deepEqual([chosen.state, chosen.picker, chosen.pending], ["playing", false, false], JSON.stringify(chosen));
+  assert.ok(top.includes(chosen.deity), JSON.stringify({top,chosen}));
+  await control("autoChest").click();
+  await page.evaluate(() => window.__battleTest.start());
+
   // Native tower/story pickers and speed rules remain separate.
   await page.evaluate(() => {
     const t=window.__battleTest;t.close();
@@ -198,7 +241,7 @@ try {
     }
   }
   assert.deepEqual(errors, []);
-  console.log("Battle controls passed: 1/2/3x simulation and keyboard, auto choices/payment, resume, compact rewards, exit, desktop/mobile/landscape layout.");
+  console.log("Battle controls passed: 1/2/3x simulation and keyboard, auto choices/payment, auto deity, resume, compact rewards, exit, desktop/mobile/landscape layout.");
 } catch (error) {
   if(page) {
     await page.screenshot({path:fileURLToPath(new URL("failure.png",artifacts))}).catch(()=>{});
