@@ -5745,12 +5745,12 @@ function canStartStandaloneParty(characterId, trip) {
   if (Ah(characterId)) return "這個角色有未完成的單人戰鬥，請先完成或放棄後再組隊。";
   return L3(characterId, trip);
 }
-function openSouthGateExpedition(characterId,onBack,canLaunch){
-  const character=st(characterId),townLobby=ce;if(!character)return;
-  const originalJob=character.job,originalPromotion=character.promotion;
-  const start=async(current,saved,difficulty,stage)=>{
+// Starts a solo battle from the south gate; its settlement and save-and-quit
+// come back to the south gate. Shared by the captain and the battle NPCs.
+function southGateSoloStart(characterId,onBack,canLaunch,title="單人遠征"){
+  return async(current,saved,difficulty,stage)=>{
     const blocked=canLaunch();
-    if(blocked||southGateSoloLaunching||standalonePartyLaunch||W){qe("單人遠征",blocked||"正在開始另一場戰鬥，請稍候。",[{label:"確定",primary:true}]);return;}
+    if(blocked||southGateSoloLaunching||standalonePartyLaunch||W){qe(title,blocked||"正在開始另一場戰鬥，請稍候。",[{label:"確定",primary:true}]);return;}
     southGateSoloLaunching=true;
     try{
       Ws();await Zi(current,saved,difficulty,stage);
@@ -5758,10 +5758,21 @@ function openSouthGateExpedition(characterId,onBack,canLaunch){
       W.southGateReturn=()=>enterStandaloneSouthGate(characterId,onBack);
     }catch(error){
       cl();await enterStandaloneSouthGate(characterId,onBack);
-      qe("單人遠征","無法開始遠征，請稍後再試。",[{label:"確定",primary:true}]);
+      qe(title,"無法開始遠征，請稍後再試。",[{label:"確定",primary:true}]);
       console.warn("[south-gate] Solo expedition could not start",error.name);
     }finally{southGateSoloLaunching=false;}
   };
+}
+// The festival host and the special dungeon start one fixed stage through the
+// usual difficulty or resume dialog.
+function launchSouthGateStage(characterId,onBack,canLaunch,stage,title){
+  const blocked=canLaunch();if(blocked)return qe(title,blocked,[{label:"確定",primary:true}]);
+  const current=st(characterId);if(current)K1(current,stage,southGateSoloStart(characterId,onBack,canLaunch,title));
+}
+function openSouthGateExpedition(characterId,onBack,canLaunch){
+  const character=st(characterId),townLobby=ce;if(!character)return;
+  const originalJob=character.job,originalPromotion=character.promotion;
+  const start=southGateSoloStart(characterId,onBack,canLaunch);
   EG(character,stage=>{const blocked=canLaunch();if(blocked)return qe("單人遠征",blocked,[{label:"確定",primary:true}]);const current=st(characterId);if(current)K1(current,stage,start);},{
     canSkip:stage=>P3(characterId,stage),
     onSkip:stage=>void aW(characterId,stage,async()=>{if(ce===townLobby){const current=st(characterId);if(current&&(current.job!==originalJob||current.promotion!==originalPromotion))await enterStandaloneSouthGate(characterId,onBack);else{await tc(characterId);ce?.setNpcAlert("captain",!!current&&$G(current));}}}),
@@ -5802,8 +5813,9 @@ async function offerStandalonePartyRejoin(characterId, plaza) {
 }
 // The central plaza's shop and character NPCs, repeated at the south gate with
 // the same panels; standalone-town-services.js places them.
-const SOUTH_GATE_SERVICE_SHEETS = ["npc_vendor","npc_weapons","npc_smith","npc_jeweler","npc_minister","npc_petkeeper","npc_kafra","npc_stylist","npc_librarian"];
-function southGateServices(characterId) {
+const SOUTH_GATE_SERVICE_SHEETS = ["npc_vendor","npc_weapons","npc_smith","npc_jeweler","npc_minister","npc_petkeeper","npc_kafra","npc_stylist","npc_librarian","npc_lantern_girl"];
+// The festival host and Ms008 start their battle from here and come back here.
+function southGateServices(characterId, onBack, specialDungeonParts) {
   const refresh = () => void tc(characterId);
   return [
     { id:"vendor", sheet:"npc_vendor", name:d("Vendedor de minerales"), action:d("Hablar con el vendedor"), open:() => KU(() => {}, characterId) },
@@ -5816,6 +5828,10 @@ function southGateServices(characterId) {
     { id:"presets", sheet:"npc_kafra", name:d("Kafra de presets"), action:d("Hablar con la Kafra"), open:() => k9(characterId, refresh) },
     { id:"stylist", sheet:"npc_stylist", name:d("Estilista"), action:d("Hablar con el estilista"), open:() => b9(characterId, refresh) },
     { id:"librarian", sheet:"npc_librarian", name:d("Bibliotecario"), action:d("Hablar con el bibliotecario"), open:() => i3() },
+    { id:"festival", sheet:"npc_lantern_girl", name:d("Anfitriona del Festival"), action:d("Hablar con la anfitriona"),
+      open:({ solo }) => x9(localFestivalControls, () => solo(d("Anfitriona del Festival"), guard => launchSouthGateStage(characterId, onBack, guard, "louyang", d("Anfitriona del Festival")))) },
+    { id:"event", avatar:{ classDef:_e(tV), parts:specialDungeonParts }, name:specialDungeonNpcName(), action:d("Hablar con {name}",{name:specialDungeonNpcName()}),
+      open:({ solo }) => openSpecialDungeons(characterId, () => solo(specialDungeonNpcName(), guard => launchSouthGateStage(characterId, onBack, guard, Ou, specialDungeonNpcName()))) },
   ];
 }
 async function enterStandaloneSouthGate(characterId, onBack, options = {}) {
@@ -5835,9 +5851,10 @@ async function enterStandaloneSouthGate(characterId, onBack, options = {}) {
     gt("loading");
     re.releaseScene(["prt_fild08"]);
     const pet = Zn(character);
-    const [source, parts] = await Promise.all([
+    const [source, parts, , specialDungeonParts] = await Promise.all([
       re.loadMap("prt_fild08"), Ta(Cn(character), character.look, Qs(character)),
       re.loadSheets(["npc_knight",...SOUTH_GATE_SERVICE_SHEETS,...(pet ? [Wo(oo(pet))] : [])]),
+      Ta(eV,aV,sV).catch(() => null),
     ]);
     const { map, area } = prepareSouthGateMap(source, ta, dt);
     Gt.hide();
@@ -5892,7 +5909,7 @@ async function enterStandaloneSouthGate(characterId, onBack, options = {}) {
         onError: text => { if (W?.standaloneParty) W.events.onLoot(text); },
         resume,
       },
-      services: southGateServices(characterId),
+      services: southGateServices(characterId, onBack, specialDungeonParts),
       onCharacter: () => A3(characterId),
       onExit: leave,
       quick: options.quickTrip ?? null,
@@ -5995,7 +6012,7 @@ window.addEventListener("ro-perf-toggle",()=>{
   }
 }async function tc(a){const e=st(a);!e||!ce||(ce.setAvatar(await Ta(Cn(e),e.look,Qs(e)),Yf(e),WA(e)),ce.setPet(Zn(e)&&oo(Zn(e))))}function Yf(a){return{job:a.job,...a.promotion?{promotion:a.promotion}:{},...cC(a)?{peco:!0}:{},gender:a.look.gender,hair:a.look.hair,hairColor:a.look.hairColor,cloth:a.look.cloth,equip:Qs(a),...Zn(a)?{pet:oo(Zn(a))}:{}}}function Ws(){ce&&(ve("npc-dialog"),ve("shop"),ve("chronicle"),ve("petkeeper"),ve("presets"),ve("festival"),ve("mailbox"),t3(),o3()),clearInterval(Dv),Dv=0,ce==null||ce.destroy(),ce=null,pc=null,w3(),document.body.classList.remove("in-lobby")}const BV=3e3,mE="ro-survivors.gl-reload";function DV(){const a=new Set;let e=0;const t=()=>{clearTimeout(e),a.size&&(document.hidden||(e=window.setTimeout(()=>{for(const n of a)n.isConnected||a.delete(n);if(!a.size)return;let s=0;try{s=Number(sessionStorage.getItem(mE))||0,sessionStorage.setItem(mE,String(Date.now()))}catch{}if(Date.now()-s<3e4){yt==null||yt.toast(d("Se han perdido los gráficos. Recarga la página para recuperarlos."));return}Ts(),ah("webgl"),location.reload()},BV)))};document.addEventListener("webglcontextlost",s=>{var n;Jo(`WebGL perdido (${(n=s.target.classList)!=null&&n.contains("world3d")?"mundo 3D":"capa 2D"})`),a.add(s.target),t()},!0),document.addEventListener("webglcontextrestored",s=>{Jo("WebGL recuperado"),a.delete(s.target),t()},!0),document.addEventListener("visibilitychange",t)}const V0=10;let om=null,W0=0,fE=0;function NV(a){if(Ot&&!a.standaloneParty&&Ht&&!Js&&a.state!=="over"){const e=performance.now();e>=fE&&(fE=e+V0*1e3,k3(Ht.id))}(om==null?void 0:om.deref())!==a&&(om=new WeakRef(a),W0=a.time+V0),!(a.state!=="playing"||a.time<W0)&&(W0=a.time+V0,Ts())}function Ts(){return Ot&&W&&!W.standaloneParty&&Ht&&!Js&&W.state!=="over"&&(W.player.dead?k3(Ht.id):$V(Ht.id,{...W.snapshot(),...Jx()})),Ot||!W||!Ht||Ht.id==="dev"||Js||W.state==="over"||W.player.dead||W.story||W.endless?!1:(kI(Ht.id,{...W.snapshot(),...Jx()}),!0)}function OV(a){const e=st(a);e&&(EG(e,t=>{var n;const s=st(a);if(s){if(ce!=null&&ce.inParty()&&((n=pt[t])!=null&&n.story))return qe(d("Grupo"),d("Las historias se juegan en solitario: sal del grupo para jugarla."),[{label:d("Vale"),primary:!0}]);if(ce!=null&&ce.inParty())return U1(s,t);K1(s,t)}},{canSkip:t=>P3(a,t),onSkip:t=>void aW(a,t)}),ce==null||ce.setNpcAlert("captain",!1))}function FV(a){const e=st(a);if(e){if(ce!=null&&ce.inParty())return U1(e,"louyang");K1(e,"louyang")}}function specialDungeonNpcName(){return isStandaloneGame()?S("Mazmorra especial","Special Dungeon","特殊副本","Masmorra especial","特殊ダンジョン"):aE}
 function specialDungeonPrizeClaimed(){try{return Pt().unlocks.includes(STANDALONE_ARENA_PRIZE_UNLOCK)}catch{return!1}}
-function openSpecialDungeons(a){
+function openSpecialDungeons(a,go=HV){
   const g=document.getElementById.bind(document),arena=pt[Ou],bosses=arena.bosses,count=bosses.length,cost=(arena.arena==null?void 0:arena.arena.chestCost)??1,
     face=(bosses.find(b=>b.id==="baphomet")??bosses[bosses.length-1]).id,claimed=specialDungeonPrizeClaimed(),
     state=claimed?{cls:"cleared",text:`✓ ${d("Superado")}`}:{cls:"open",text:d("Disponible")},
@@ -6032,7 +6049,7 @@ function openSpecialDungeons(a){
   detail.onclick=p=>{tt&&(detail.onmouseover(p),clearTimeout(tipTimer),tipTimer=window.setTimeout(()=>tip.classList.add("hidden"),3e3))};
   const close=()=>{tip.classList.add("hidden"),ve("special-dungeons")};
   g("sd-close").textContent=d("Cerrar");g("sd-close").onclick=close;
-  g("sd-go").textContent=d("Entrar");g("sd-go").onclick=()=>{close(),OT({...Nr(),bank}),HV(a)};
+  g("sd-go").textContent=d("Entrar");g("sd-go").onclick=()=>{close(),OT({...Nr(),bank}),go(a)};
   const card=()=>g("sd-list").querySelector(".stg-card.sel"),btns=()=>[...g("sd-detail").querySelectorAll("[data-bank]"),g("sd-go")];
   ro("special-dungeons",p=>{const b=p.focused;if(b!=null&&b.classList.contains("stg-card")){if(p.kind==="move")return p.dx>0&&Ct(g("sd-go")),!0;if(p.kind==="A")return Ct(g("sd-go")),!0;return!1}if(b&&btns().includes(b)){if(p.kind==="move")return p.dx&&Ct(Un(btns(),b,p.dx,0)??b),!0;if(p.kind==="B")return Ct(card()),!0;return!1}return p.kind==="move"||p.kind==="enter"?(Ct(card()),!0):!1},p=>p&&btns().includes(p)?[["A",p.textContent??""],["B","Volver"]]:[["A","Elegir"],["B","Cerrar"]]);
   tip.classList.add("hidden");gt("special-dungeons");
