@@ -365,12 +365,17 @@ try{
     for(const [key,value] of [["visibilityState",hidden?"hidden":"visible"],["hidden",hidden]])Object.defineProperty(document,key,{configurable:true,get:()=>value});
     document.dispatchEvent(new Event("visibilitychange"));
   },hidden);
+  // Deaths remembered from earlier hosts must not hide what the new host spawns:
+  // the new host numbers past every death it saw, and everyone forgets them on a handoff.
+  await awayHost.page.evaluate(()=>{const dead=window.__partyTest.world().netDead;for(let nid=1;nid<=20000;nid++)dead.add(nid);});
+  for(const person of people.filter(person=>person!==awayHost))await person.page.evaluate(()=>window.__partyTest.world().netDead.add(50000));
   await setHidden(true);
   const awayTaker=await Promise.any(people.filter(person=>person!==awayHost).map(person=>person.page.waitForFunction(()=>window.__partyTest.world().coop.isHost,null,{timeout:10000}).then(()=>person)));
   await awayHost.page.waitForFunction(()=>{const w=window.__partyTest.world();return !w.coop.isHost&&w.standaloneParty.client.online;});
   await setHidden(false);
   const awayBossId=await awayTaker.page.evaluate(()=>{const w=window.__partyTest.world(),id=w.script.bosses[0].id;w.spawnBoss(id,w.player.x+240,w.player.y);return id;});
   const awayBoss=await awayTaker.page.waitForFunction(id=>window.__partyTest.world().enemies.find(e=>e.def.id===id&&!e.dead&&e.nid)?.nid,awayBossId).then(handle=>handle.jsonValue());
+  assert.ok(awayBoss>50000,`the new host numbers past the deaths it saw (boss nid ${awayBoss})`);
   await awayHost.page.waitForFunction(nid=>window.__partyTest.world().enemies.some(e=>e.nid===nid&&!e.dead),awayBoss,{timeout:10000});
   assert.equal(await awayHost.page.evaluate(()=>window.__partyTest.world().coop.isHost),false,"a returning player does not take the battle back");
   for(const person of people.filter(person=>person!==awayTaker))assert.equal(await person.page.evaluate(()=>window.__partyTest.world().coop.isHost),false);
