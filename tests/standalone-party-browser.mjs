@@ -348,6 +348,14 @@ try{
   const down=await c.page.evaluate(()=>({x:window.__partyTest.world().player.x,y:window.__partyTest.world().player.y}));
   for(const person of [a,b])await person.page.evaluate(pos=>{const w=window.__partyTest.world();w.player.x=pos.x;w.player.y=pos.y;},down);
   await c.page.waitForFunction(()=>{const w=window.__partyTest.world();return !w.player.dead&&w.hp>0;},null,{timeout:12000});report.revive=true;
+  // Transport and loot checks must not race new combat deaths or the skills
+  // learned above. Keep the real networking and shared-monster paths active.
+  for(const person of people)await person.page.evaluate(()=>{
+    const w=window.__partyTest.world();w.god=true;
+    if(w.player.dead)w.revivePlayer(1);
+    w.hp=w.stats.maxHp;
+    for(const weapon of w.weapons)weapon.timer=99999;
+  });
   host=await hostOf(people);const previousHost=host,others=people.filter(person=>person!==host);
   // Close the real transport before the offline toggle, so browser-specific TCP
   // timeout behavior cannot postpone server observation past the assertion.
