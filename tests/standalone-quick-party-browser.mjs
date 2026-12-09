@@ -53,6 +53,8 @@ async function person(name,job,{mobile=false,central=false}={}){
 // Quick party asks only for the map: no difficulty dialog follows.
 async function pickProntera(page){
   await page.locator("#stages:not(.hidden)").waitFor();
+  // Quick party does not offer the sewer (1), Byalan (3) or Prontera Castle (6).
+  for(const index of [1,3,6])assert.equal(await page.locator(`#stg-list .stg-card[data-i="${index}"]`).count(),0,`stage ${index} is hidden from quick party`);
   await page.locator('#stg-list .stg-card[data-i="0"]').click();await page.locator("#stg-go").click();
   await page.waitForTimeout(300);
   assert.equal(await page.locator("#npc-dialog .diff").count(),0,"quick party never opens the difficulty dialog");
