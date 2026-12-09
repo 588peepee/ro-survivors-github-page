@@ -12,6 +12,8 @@ import { mountTownPartyInvites } from "./standalone-town-party.js";
 import { mountStandaloneParty } from "./standalone-party-ui.js";
 import { mountPartyWindow } from "./standalone-party-window.js";
 import { mountTownCaptain } from "./standalone-town-captain.js";
+import { mountTownServices } from "./standalone-town-services.js";
+export { townArrivalPoint } from "./standalone-town-services.js";
 import { createQuickParty, markQuickPartyClient, isQuickPartyClient } from "./standalone-town-quick-party.js";
 
 export function prepareSouthGateMap(source, cellSize, tileSize) {
@@ -76,13 +78,14 @@ function createUI(lobby, area, onExit, onCharacter, onRetry, chatUI) {
   };
 }
 
-export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, look, jobs, equipment, encodeFacing, applyPeerPose, createChat, formatEmote, onCharacter, onExit, configLoader, party, captain, quick = null }) {
+export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, look, jobs, equipment, encodeFacing, applyPeerPose, createChat, formatEmote, onCharacter, onExit, configLoader, party, captain, services = null, quick = null }) {
   const whisperIdentity = await createWhisperIdentity();
   const id = whisperIdentity.id, remote = new Map();
   const restoreCamera = installTownCameraGuard(lobby, area, camera, tileSize);
   let disposed = false, network = null, bootGeneration = 0, rooms = null;
   let partyUI = null;
   let captainUI = null;
+  let servicesUI = null;
   let quickParty = null;
   let currentLook = look, lookSeq = 0;
   let seq = 0;
@@ -134,6 +137,7 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
     if (disposed) return;
     nativeSetAvatar.call(lobby, parts, nextLook, profile);
     captainUI?.refresh();
+    servicesUI?.refresh();
     if (nextLook && JSON.stringify(nextLook) !== JSON.stringify(currentLook)) {
       currentLook = nextLook; lookSeq++;
       void network?.sendLook(currentLook, lookSeq).catch(() => {});
@@ -265,7 +269,7 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
       window.removeEventListener("offline", offline); window.removeEventListener("online", online);
       void network?.close(); network = null;
       remote.clear(); chatUI.destroy(); lobby.chat = null; ui.destroy(); document.body.classList.remove("in-south-gate-town");
-      quickParty?.destroy();captainUI?.destroy();partyInvites?.destroy();partyUI?.destroy();partyWindow?.destroy();
+      quickParty?.destroy();servicesUI?.destroy();captainUI?.destroy();partyInvites?.destroy();partyUI?.destroy();partyWindow?.destroy();
     }
     originalDestroy();
   };
@@ -287,6 +291,7 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
     party.chooseQuickTrip(trip=>{startQuick(trip);},()=>{});
   };
   if(!disposed&&captain)captainUI=mountTownCaptain({...captain,lobby,area,getParty:()=>partyUI,onQuick:quickParty?chooseQuick:null,getQuick:()=>quickParty});
+  if(!disposed&&services)servicesUI=mountTownServices({lobby,area,services});
   if (!disposed) void boot();
   if(!disposed&&quick)startQuick(quick);
   return Object.freeze({ id, area, dispose: () => lobby.destroy() });

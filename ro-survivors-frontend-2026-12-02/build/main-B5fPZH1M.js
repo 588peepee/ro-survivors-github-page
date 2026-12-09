@@ -8,7 +8,7 @@ import { capturePyramidCombat, restorePyramidCombat, capturePyramidModifiers, re
 import { talentRowRequirement } from "./soul_linker-JI7_ZzFw.js";
 import { hasFalcon as hasFalcon$ } from "../standalone-falcon.js";
 import { installSaveTransfer } from "../save-transfer.js";
-import { prepareSouthGateMap, mountSouthGateTown } from "../standalone-town.js";
+import { prepareSouthGateMap, mountSouthGateTown, townArrivalPoint } from "../standalone-town.js";
 import { PARTY_STAGES, validatePartyTrip } from "../standalone-party-protocol.js";
 import { quickPartyTrip, QUICK_PARTY_STAGES } from "../standalone-town-quick-party.js";
 import { capturePendingPartyDamage, takePendingPartyDamage, createSharedPartyLoot, partyAwayHostText } from "../standalone-party-combat.js";
@@ -5783,6 +5783,24 @@ async function startStandaloneParty(characterId, client, room, onBack) {
     console.warn("[party] Could not start", error.name);
   }
 }
+// The central plaza's shop and character NPCs, repeated at the south gate with
+// the same panels; standalone-town-services.js places them.
+const SOUTH_GATE_SERVICE_SHEETS = ["npc_vendor","npc_weapons","npc_smith","npc_jeweler","npc_minister","npc_petkeeper","npc_kafra","npc_stylist","npc_librarian"];
+function southGateServices(characterId) {
+  const refresh = () => void tc(characterId);
+  return [
+    { id:"vendor", sheet:"npc_vendor", name:d("Vendedor de minerales"), action:d("Hablar con el vendedor"), open:() => KU(() => {}, characterId) },
+    { id:"armory", sheet:"npc_weapons", name:d(YA), action:d("Hablar con el armero"), open:() => VU(characterId) },
+    { id:"smith", sheet:"npc_smith", name:d("Herrero Hollgrehenn"), action:d("Hablar con el herrero"), open:() => WU(characterId, refresh) },
+    { id:"jeweler", sheet:"npc_jeweler", name:d(XU), action:d("Hablar con el joyero"), open:() => QU(characterId, refresh) },
+    { id:"chronicle", sheet:"npc_minister", name:d("Cronista de hazañas"), action:d("Hablar con el cronista"), alert:() => AI().length > 0,
+      open:() => RG(() => ce?.setNpcAlert("chronicle", false)) },
+    { id:"petkeeper", sheet:"npc_petkeeper", name:d("Cuidadora de pets"), action:d("Hablar con la cuidadora"), open:() => f9(refresh) },
+    { id:"presets", sheet:"npc_kafra", name:d("Kafra de presets"), action:d("Hablar con la Kafra"), open:() => k9(characterId, refresh) },
+    { id:"stylist", sheet:"npc_stylist", name:d("Estilista"), action:d("Hablar con el estilista"), open:() => b9(characterId, refresh) },
+    { id:"librarian", sheet:"npc_librarian", name:d("Bibliotecario"), action:d("Hablar con el bibliotecario"), open:() => i3() },
+  ];
+}
 async function enterStandaloneSouthGate(characterId, onBack, options = {}) {
   const kept = standalonePartyResume; standalonePartyResume = null;
   const resume = kept?.characterId === characterId ? kept.client : (kept?.client.close(), null);
@@ -5802,12 +5820,12 @@ async function enterStandaloneSouthGate(characterId, onBack, options = {}) {
     const pet = Zn(character);
     const [source, parts] = await Promise.all([
       re.loadMap("prt_fild08"), Ta(Cn(character), character.look, Qs(character)),
-      re.loadSheets(["npc_knight",...(pet ? [Wo(oo(pet))] : [])]),
+      re.loadSheets(["npc_knight",...SOUTH_GATE_SERVICE_SHEETS,...(pet ? [Wo(oo(pet))] : [])]),
     ]);
     const { map, area } = prepareSouthGateMap(source, ta, dt);
     Gt.hide();
     const lobby = ce = new mU(map, { ...Oc(character), speed: area.speed / pm }, parts, character.name, Es);
-    const spawn = area.nearest(area.spawn.x + (Math.random() - 0.5) * ta * 8, area.spawn.y + ta * 2 + Math.random() * ta * 3);
+    const spawn = townArrivalPoint(area);
     lobby.player.x = spawn.x;
     lobby.player.y = spawn.y;
     lobby.setPet(pet && oo(pet));
@@ -5857,6 +5875,7 @@ async function enterStandaloneSouthGate(characterId, onBack, options = {}) {
         onError: text => { if (W?.standaloneParty) W.events.onLoot(text); },
         resume,
       },
+      services: southGateServices(characterId),
       onCharacter: () => A3(characterId),
       onExit: leave,
       quick: options.quickTrip ?? null,

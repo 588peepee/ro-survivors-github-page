@@ -1,7 +1,9 @@
+import {TOWN_PLAZA_LAYOUT,townPlazaPosition} from './standalone-town-services.js';
 // A second entrance to existing expedition and party flows. The NPC is local
 // map scenery, never a Presence participant or a separate copy of the rules.
+// He stands in the south gate's plaza arcs beside the other service NPCs.
 export function townCaptainPosition(area){
-  return area.nearest(area.spawn.x+area.cellSize*5,area.spawn.y-area.cellSize*3);
+  return townPlazaPosition(area,'captain');
 }
 
 export function captainSoloBlock(party){
@@ -46,7 +48,7 @@ export function mountTownCaptain({lobby,area,getParty,onSolo,showDialog,optionsR
       {label:'返回南門'},
     ]);decorate(['solo','party',...quick?['quick']:[],'close'],party?.working?['solo','party','quick']:!party?['party','quick']:[],[party?.room?'party':'solo']);
   }
-  lobby.addNpc('captain','npc_knight','遠征隊長','與遠征隊長交談',position.x-lobby.center.x,position.y-lobby.center.y,0,open);
+  lobby.addNpc('captain','npc_knight','遠征隊長','與遠征隊長交談',position.x-lobby.center.x,position.y-lobby.center.y,TOWN_PLAZA_LAYOUT.captain.dir,open);
   const npc=lobby.npcs.find(value=>value.id==='captain');
   const choose=event=>{
     if(event.type==='keydown'&&!['Enter',' '].includes(event.key))return;
