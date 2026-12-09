@@ -5,6 +5,7 @@ const ICONS = {
   compact: icon('<path d="m12 3 6 7-6 7-6-7Z"/><path d="M5 21h14M3 14l2 3m16-3-2 3"/>'),
   autoPick: icon('<rect x="8" y="3" width="12" height="17" rx="2"/><path d="M4 7v13a2 2 0 0 0 2 2m5-10 2 2 4-4"/>'),
   autoChest: icon('<path d="M3 11h18v9H3Zm0 0V8a5 5 0 0 1 5-5h8a5 5 0 0 1 5 5v3M8 3v8m8-8v8"/><rect x="10" y="10" width="4" height="5" rx="1"/>'),
+  autoDeity: icon('<ellipse cx="12" cy="5" rx="6" ry="2"/><path d="m12 9 2.2 4.5 4.8.7-3.5 3.4.8 4.8-4.3-2.3-4.3 2.3.8-4.8-3.5-3.4 4.8-.7Z"/>'),
   speed: icon('<path d="m3 5 9 7-9 7Zm9 0 9 7-9 7"/>'),
 };
 
@@ -22,12 +23,12 @@ export function pickSkillDeity(game, skills, random = Math.random) {
   return top.find(id => game.focused?.has(id)) ?? top[Math.floor(random() * top.length)];
 }
 
-// With auto cards or auto chests on, settle a missing deity (as the in-game
-// wiki says): the open deity picker, or the slot's "!" left from before.
+// Auto deity is its own switch, like auto cards and auto chests.
 export function wantsAutoDeity(game) {
-  return !!(game.autoPick || game.autoChest);
+  return !!game.autoDeity;
 }
 
+// Settle a missing deity: the open deity picker, or the slot's "!".
 function resolveAutoDeity(game, adapters) {
   if (!wantsAutoDeity(game) || game.hand?.level?.length || game.hand?.chest?.length
       || !game.needsSkillDeity?.()) return false;
@@ -42,7 +43,7 @@ function resolveAutoDeity(game, adapters) {
 // Reuse the current offer, including rerolls, and leave incompatible chest
 // replacements in the player's hands.
 export function resolveBattleAutoChoice(game, kind, adapters) {
-  if (game.state === "playing") return resolveAutoDeity(game, adapters);
+  if (kind === "autoDeity") return resolveAutoDeity(game, adapters);
   if (game.state !== "levelup") return false;
   if (kind === "autoPick" && game.autoPick && game.pendingLevelUps > 0 && game.hand?.level?.length) {
     const choice = adapters.pickLevel(game, game.hand.level);
@@ -61,7 +62,7 @@ export function resolveBattleAutoChoice(game, kind, adapters) {
     game.chooseChest(choice);
     return true;
   }
-  return resolveAutoDeity(game, adapters);
+  return false;
 }
 
 export function canSimplifyBattleDrop(drop) {
@@ -69,7 +70,7 @@ export function canSimplifyBattleDrop(drop) {
 }
 
 export function battleControlKeys(game) {
-  return game.standaloneParty ? ["autoPick", "autoChest"] : ["speed", "compact", "autoPick", "autoChest"];
+  return game.standaloneParty ? ["autoPick", "autoChest", "autoDeity"] : ["speed", "compact", "autoPick", "autoChest", "autoDeity"];
 }
 
 export function mountBattleControls({ game, enabled, text, getSpeed, setSpeed,
@@ -85,18 +86,21 @@ export function mountBattleControls({ game, enabled, text, getSpeed, setSpeed,
     compact: () => text("Omitir presentación del botín", "Skip drop display", "略過掉落展示", "Pular exibição dos drops", "ドロップ表示を省略"),
     autoPick: () => text("Auto habilidades", "Auto skills", "自動選取卡片", "Habilidades auto", "スキル自動"),
     autoChest: () => text("Auto cofres", "Auto chests", "自動選取寶箱", "Baús auto", "宝箱自動"),
+    autoDeity: () => text("Auto Deity", "Auto deity", "自動選取神祇", "Deity auto", "神格自動"),
     speed: () => text("Velocidad", "Battle speed", "戰鬥加速", "Velocidade", "戦闘速度"),
   };
   const shortLabels = {
     compact: () => text("Omitir", "Skip", "略過展示", "Pular", "表示省略"),
     autoPick: () => text("Cartas", "Cards", "選取卡片", "Cartas", "スキル"),
     autoChest: () => text("Cofre", "Chest", "選取寶箱", "Baú", "宝箱"),
+    autoDeity: () => text("Deity", "Deity", "選取神祇", "Deity", "神格"),
     speed: () => text(`${getSpeed()}×`, `${getSpeed()}×`, `速度 ${getSpeed()}×`, `${getSpeed()}×`, `速度 ${getSpeed()}×`),
   };
   const hints = {
     compact: text("Omite la presentación del botín; conserva los premios.", "Show drops as brief notices; keep every reward.", "略過掉落展示，改用簡短提示；獎勵照常取得。", "Mostra drops em avisos curtos; mantém os prêmios.", "報酬をそのまま獲得し、表示を短い通知にします。"),
-    autoPick: text("Prioriza las habilidades enfocadas; las demás se eligen al azar. La Deity de Nv 20 va a tu skill más mejorada.", "Prefer focused skills; otherwise choose at random. The Lv 20 deity goes to your most-upgraded skill.", "優先選擇已標記的技能，其餘依原規則隨機選擇；Lv 20 神祇自動放到升級最多的技能。", "Prioriza habilidades marcadas; senão escolhe ao acaso. A Deity do Nv 20 vai para a skill mais melhorada.", "指定したスキルを優先し、それ以外はランダムに選びます。Lv 20 の神格は最も強化したスキルに付きます。"),
+    autoPick: text("Prioriza las habilidades enfocadas; las demás se eligen al azar.", "Prefer focused skills; otherwise choose at random.", "優先選擇已標記的技能，其餘依原規則隨機選擇。", "Prioriza habilidades marcadas; senão escolhe ao acaso.", "指定したスキルを優先し、それ以外はランダムに選びます。"),
     autoChest: text("Elige premios compatibles; los reemplazos se eligen a mano.", "Choose compatible rewards; select replacements by hand.", "自動選擇相容獎勵；需要替換現有物品時仍手動選擇。", "Escolhe prêmios compatíveis; trocas são manuais.", "適合する報酬を自動選択し、装備交換は手動で選びます。"),
+    autoDeity: text("En Nv 20 la Deity va a la skill con más mejoras; en empate, a la enfocada.", "At Lv 20 the deity goes to your most-upgraded skill; a focused one wins a tie.", "Lv 20 時神祇自動放到升級次數最多的技能；同分時優先已標記的技能。", "No Nv 20 a Deity vai para a skill mais melhorada; no empate, a marcada.", "Lv 20 で神格を最も強化したスキルに付けます。同数なら指定したスキルを優先します。"),
     speed: text("Cambiar 1× → 2× → 3× → 1×", "Cycle 1× → 2× → 3× → 1×", "點擊切換 1× → 2× → 3× → 1×", "Alternar 1× → 2× → 3× → 1×", "1× → 2× → 3× → 1× の順に切り替え"),
   };
   const buttons = new Map();
@@ -148,7 +152,7 @@ export function mountBattleControls({ game, enabled, text, getSpeed, setSpeed,
   let signature = "";
   function update() {
     root.hidden = game.state === "over";
-    const state = [compact, game.autoPick, game.autoChest, getSpeed(), game.player.dead, labels.speed()];
+    const state = [compact, game.autoPick, game.autoChest, game.autoDeity, getSpeed(), game.player.dead, labels.speed()];
     const next = JSON.stringify(state);
     if (signature === next) return;
     signature = next;

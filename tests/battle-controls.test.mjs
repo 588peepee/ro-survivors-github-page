@@ -3,12 +3,12 @@ import { test } from "node:test";
 import { nextBattleSpeed, resolveBattleAutoChoice, canSimplifyBattleDrop, battleControlKeys, pickSkillDeity, wantsAutoDeity } from "../ro-survivors-frontend-2026-12-02/standalone-battle-controls.js";
 
 test("party speed and skip controls stay absent before coop initialization while auto choices remain available",()=>{
-  assert.deepEqual(battleControlKeys({standaloneParty:{}}),["autoPick","autoChest"]);
-  assert.deepEqual(battleControlKeys({}),["speed","compact","autoPick","autoChest"]);
+  assert.deepEqual(battleControlKeys({standaloneParty:{}}),["autoPick","autoChest","autoDeity"]);
+  assert.deepEqual(battleControlKeys({}),["speed","compact","autoPick","autoChest","autoDeity"]);
 });
 
 test("auto chest keeps replacement-only choices manual, even with a deity missing", () => {
-  const game = {state:"levelup",autoChest:true,runItems:{slots:new Map([["artifact",{item:"old"}]])},
+  const game = {state:"levelup",autoChest:true,autoDeity:true,runItems:{slots:new Map([["artifact",{item:"old"}]])},
     hand:{chest:[{slot:"artifact",item:"replacement"}]},needsSkillDeity:()=>true,skillDeitySkills:()=>["bash"],
     chooseSkillDeity:()=>assert.fail("Must not settle the deity under an open chest")};
   const unexpected = () => assert.fail("Must not consume the offer");
@@ -34,21 +34,24 @@ test("auto deity goes to the most-upgraded skill, a marked one first among equal
   assert.equal(pickSkillDeity(game,[]),null);
 });
 
-test("either auto toggle settles the open deity picker or the pending slot", () => {
+test("the deity has its own auto switch: it settles the open picker or the pending slot", () => {
+  let closed=0;
+  const game = deityGame({autoDeity:true,focused:new Set(["magnum"])});
+  assert.equal(wantsAutoDeity(game),true);
+  assert.equal(resolveBattleAutoChoice(game,"autoDeity",{closePicker:()=>closed++}),true);
+  assert.deepEqual([game.deity,game.state,closed],["magnum","playing",1]);
+  const later = deityGame({autoDeity:true,state:"playing",focused:new Set(["provoke"])});
+  assert.equal(resolveBattleAutoChoice(later,"autoDeity",{closePicker:()=>assert.fail("No picker open")}),true);
+  assert.equal(later.deity,"provoke");
   for (const key of ["autoPick","autoChest"]) {
-    let closed=0;
-    const game = deityGame({[key]:true,focused:new Set(["magnum"])});
-    assert.equal(wantsAutoDeity(game),true);
-    assert.equal(resolveBattleAutoChoice(game,key,{closePicker:()=>closed++}),true);
-    assert.deepEqual([game.deity,game.state,closed],["magnum","playing",1]);
-    const later = deityGame({[key]:true,state:"playing",focused:new Set(["provoke"])});
-    assert.equal(resolveBattleAutoChoice(later,key,{closePicker:()=>assert.fail("No picker open")}),true);
-    assert.equal(later.deity,"provoke");
+    const other = deityGame({[key]:true});
+    assert.equal(wantsAutoDeity(other),false, `${key} must not pick the deity`);
+    assert.equal(resolveBattleAutoChoice(other,key,{closePicker:()=>assert.fail()}),false);
+    assert.equal(other.deity,undefined);
   }
-  const manual = deityGame();
-  assert.equal(wantsAutoDeity(manual),false);
-  assert.equal(resolveBattleAutoChoice(manual,"autoPick",{closePicker:()=>assert.fail()}),false);
-  assert.equal(manual.deity,undefined);
+  const off = deityGame({state:"playing"});
+  assert.equal(resolveBattleAutoChoice(off,"autoDeity",{closePicker:()=>assert.fail()}),false);
+  assert.equal(off.deity,undefined);
 });
 
 test("auto choice uses the latest hand and matching item refinements", () => {
