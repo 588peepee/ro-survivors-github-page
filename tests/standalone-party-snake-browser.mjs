@@ -28,7 +28,7 @@ const townBus=await townRealtimeFixture();
 // these pages only (the gate itself is covered by the stage picker).
 const hook=`
 We.find(stage=>stage.id==="louyang").gsMin=0;
-window.__qpTest={world:()=>W,lobby:()=>ce,sheet:id=>{try{return!!re.sheetInfo(id)}catch{return false}},incense:()=>Pt().materials[ku]??0,giveIncense(n){const s=Pt();Yo({...s,materials:{...s.materials,[ku]:n}});uT(!0);},
+window.__qpTest={world:()=>W,lobby:()=>ce,stageIndex:id=>We.findIndex(stage=>stage.id===id),sheet:id=>{try{return!!re.sheetInfo(id)}catch{return false}},incense:()=>Pt().materials[ku]??0,giveIncense(n){const s=Pt();Yo({...s,materials:{...s.materials,[ku]:n}});uT(!0);},
  make(name,job){const c={...OI(job),id:crypto.randomUUID(),name,slot:0,job,look:{gender:'m',hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:1,jobLevel:1};io(c);window.dispatchEvent(new Event('ro-local-save-imported'));}};`;
 const report={errors:[]};let browser;const people=[];
 
@@ -58,8 +58,9 @@ async function person(name,job,{mobile=false,central=false}={}){
 
 async function pickLouyang(page){
   await page.locator("#stages:not(.hidden)").waitFor();
-  await page.locator('#stg-list .stg-card[data-i="11"]').click();await page.locator("#stg-go").click();
-  await page.locator("#npc-dialog .diff").waitFor();await page.locator("#npc-options button.primary").click();
+  const index=await page.evaluate(()=>window.__qpTest.stageIndex("louyang"));
+  await page.locator(`#stg-list .stg-card[data-i="${index}"]`).click();await page.locator("#stg-go").click();
+  // Quick party asks only for the map: no difficulty dialog follows.
 }
 async function quick(value){
   await value.page.locator("[data-town-captain]").click();
