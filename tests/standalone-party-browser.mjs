@@ -173,7 +173,7 @@ try{
   // The leader reuses the native stage picker, limited to original co-op stages.
   assert.equal(await b.page.locator('[data-party-action="trip"]').count(),0);
   await a.page.locator('[data-party-action="trip"]').click();await a.page.locator('#stages:not(.hidden)').waitFor();
-  assert.deepEqual(await a.page.locator('#stg-list .stg-card').evaluateAll(cards=>cards.map(card=>Number(card.dataset.i))),[0,1,2,3,4,5,6,7,8,9,11]);
+  assert.deepEqual(await a.page.locator('#stg-list .stg-card').evaluateAll(cards=>cards.map(card=>Number(card.dataset.i))),[0,1,2,3,4,5,6,7,8,9,13]);
   assert.equal(await a.page.locator('#stg-list .stg-card').count(),PARTY_STAGES.length);
   await a.page.screenshot({path:fileURLToPath(new URL("party-stage-picker.png",results)),animations:"disabled"});
   await a.page.locator('#stg-close').click();await a.page.locator('.standalone-party .party-trip').waitFor();
