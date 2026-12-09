@@ -316,6 +316,10 @@ try{
     stopRelay:async()=>chatRelay.close(),startRelay:async()=>{chatRelay=await createTownChatRelay(relayOptions);}});
   for(const person of people)await person.page.evaluate(()=>{const w=window.__partyTest.world();w.spawn=()=>{};for(const weapon of w.weapons)weapon.timer=99999;});
   await runPartyHealingChecks(people,report);
+  // Weapons are off and an MVP is spawned next, so on a slow runner the boss and
+  // leftover mobs can wipe the party before the level-up step. Stay invulnerable
+  // until the rescue check deliberately downs one player.
+  for(const person of people)await person.page.evaluate(()=>{window.__partyTest.world().god=true;});
   let host=await hostOf(people);
   const bossId=await host.page.evaluate(()=>{const w=window.__partyTest.world(),id=w.script.bosses.at(-1).id;w.mvpUntil=w.time+window.__partyTest.mvpDuration();w.spawnBoss(id,w.player.x+320,w.player.y+160);return id;});
   await host.page.waitForFunction(id=>window.__partyTest.world().enemies.some(e=>e.def.id===id&&e.nid),bossId);
@@ -361,7 +365,7 @@ try{
   await host.page.evaluate(()=>window.__partyTest.world().collect({kind:'meat',value:10}));
   for(const [index,person] of people.entries())await person.page.waitForFunction(before=>window.__partyTest.world().hp>before,beforeHealing[index]);
   report.sharedHealingPickup=true;
-  await c.page.evaluate(()=>{const w=window.__partyTest.world();w.hurtPlayer(w.stats.maxHp*10,undefined,true);});
+  await c.page.evaluate(()=>{const w=window.__partyTest.world();w.god=false;w.hurtPlayer(w.stats.maxHp*10,undefined,true);});
   await c.page.waitForFunction(()=>window.__partyTest.world().player.dead);
   const down=await c.page.evaluate(()=>({x:window.__partyTest.world().player.x,y:window.__partyTest.world().player.y}));
   for(const person of [a,b])await person.page.evaluate(pos=>{const w=window.__partyTest.world();w.player.x=pos.x;w.player.y=pos.y;},down);
