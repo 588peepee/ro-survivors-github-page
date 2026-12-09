@@ -10,7 +10,7 @@ import { hasFalcon as hasFalcon$ } from "../standalone-falcon.js";
 import { installSaveTransfer } from "../save-transfer.js";
 import { prepareSouthGateMap, mountSouthGateTown } from "../standalone-town.js";
 import { PARTY_STAGES, validatePartyTrip } from "../standalone-party-protocol.js";
-import { quickPartyTrip } from "../standalone-town-quick-party.js";
+import { quickPartyTrip, QUICK_PARTY_STAGES } from "../standalone-town-quick-party.js";
 import { capturePendingPartyDamage, takePendingPartyDamage, createSharedPartyLoot, partyAwayHostText } from "../standalone-party-combat.js";
 import { showPartyLootDrop, clearPartyLootDrops } from "../standalone-party-loot-feed.js";
 import { createStandaloneJeweler } from "../standalone-jeweler.js";
@@ -5677,6 +5677,7 @@ let standalonePartyLaunch = null;
 let standalonePartyResume = null;
 let southGateSoloLaunching = false;
 const standalonePartyStages = new Set(PARTY_STAGES);
+const standaloneQuickStages = new Set(QUICK_PARTY_STAGES);
 function chooseStandalonePartyTrip(characterId, done, cancel) {
   const character = st(characterId);
   if (!character) return cancel();
@@ -5699,9 +5700,9 @@ function chooseStandaloneQuickTrip(characterId, done, cancel) {
   if (!character) return cancel();
   EG(character, stage => {
     const trip = quickPartyTrip(stage);
-    if (!trip) { qe("快速組隊", "這個地圖目前不開放組隊。", [{ label: "確定", primary: true, run: cancel }]); return; }
+    if (!trip) { qe("快速組隊", "這個地圖目前不開放快速組隊。", [{ label: "確定", primary: true, run: cancel }]); return; }
     done(trip);
-  }, { party: true, only: standalonePartyStages, canSkip: () => false, onSkip: () => {}, onClose: cancel });
+  }, { party: true, only: standaloneQuickStages, canSkip: () => false, onSkip: () => {}, onClose: cancel });
 }
 function standalonePartyTripSummary(characterId, trip) {
   try { return GV(characterId, trip, true); } catch { return null; }
