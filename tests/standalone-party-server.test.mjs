@@ -180,6 +180,8 @@ test("a finished room returns to the lobby for the same team, and a running room
   const clean=c=>({code:c.code,mid:c.mid,token:c.token});
   const owner=await request(base,"/rooms",{profile:profile("甲")}),second=await request(base,`/rooms/${owner.code}/join`,{profile:profile("乙")});
   const a=await connect(base,clean(owner)),b=await connect(base,clean(second));
+  const monitorBefore=(await (await fetch(base+"/health")).json()).roomDetails.find(room=>room.id===owner.room.id);
+  assert.ok(monitorBefore);
   assert.equal(a.messages.find(m=>m.t==="welcome").again,true);
   for(const [peer,mid] of [[a,1],[b,2]]){const ready=peer.next(m=>m.t==="room"&&m.room.members.find(x=>x.mid===mid).ready);peer.send({t:"ready",ready:true});await ready;}
   const started=b.next(m=>m.t==="start");a.send({t:"start"});const firstRun=(await started).room.run;
@@ -188,6 +190,9 @@ test("a finished room returns to the lobby for the same team, and a running room
   const finished=b.next(m=>m.t==="room"&&m.room.phase==="finished");a.send({t:"run",d:{k:"over",win:false}});await finished;
   const lobby=b.next(m=>m.t==="room"&&m.room.phase==="lobby");a.send({t:"lobby"});
   const room=(await lobby).room;
+  const monitorAfter=(await (await fetch(base+"/health")).json()).roomDetails.find(value=>value.id===room.id);
+  assert.equal(room.id,owner.room.id);assert.equal(monitorAfter.createdAt,monitorBefore.createdAt);
+  assert.ok(monitorAfter.ageSeconds>=monitorBefore.ageSeconds,"returning to the lobby does not restart the room age");
   assert.equal(room.run,null);assert.equal(room.leader,1);assert.deepEqual(room.members.map(m=>[m.mid,m.ready]),[[1,false],[2,false]]);
   // The other member returning later is harmless, and the free slot reopens.
   const again=a.next(m=>m.t==="room"&&m.room.phase==="lobby");b.send({t:"lobby"});await again;
