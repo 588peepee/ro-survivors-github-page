@@ -42,7 +42,6 @@ test("the drops register before the cosmetic registry and the stage-copy hooks r
   assert.ok(register < soul.indexOf("for(const[t,e]of Object.entries(Ff))for(const{id:a}of e)"));
   assert.ok(register > soul.indexOf("Lo[t]&&(Lo[t].bonuses=[])"), "the weapons keep their own bonuses");
   assert.match(soul, /^import \{ registerMonkAssassinWeaponDrops \} from "\.\.\/standalone-weapon-drops\.js";/m);
-  assert.ok(register < soul.indexOf("registerPyramidGearDrops(Ff);"), "the Pyramid copies the katar too");
 });
 
 // Monsters and bosses of each stage, read from the bundled stage scripts.
@@ -57,22 +56,13 @@ function stageMonsters(stage) {
   ]);
 }
 
-test("every main stage that drops gear has a katar source", () => {
-  const sources = new Set([...Object.entries(MONK_ASSASSIN_WEAPON_DROPS)
-    .filter(([, entries]) => entries.some(({ id }) => katars.includes(id))).map(([monster]) => monster), "eddga"]);
-  for (const stage of ["prontera", "sewer", "sunken", "byalan", "payon", "payon_cave", "geffen", "goblin_camp", "goblin_throne"]) {
-    assert.ok([...stageMonsters(stage)].some(monster => sources.has(monster)), `${stage} has a katar`);
-  }
-});
-
-test("the Pyramid's Isis inherits the katar from its source role", async () => {
-  const { PYRAMID_GEAR_SOURCES, PYRAMID_WAVES, registerPyramidGearDrops } = await import("../ro-survivors-frontend-2026-12-02/standalone-pyramid.js");
-  assert.equal(PYRAMID_GEAR_SOURCES.isis, "orc_skeleton");
-  assert.ok(PYRAMID_WAVES.some(wave => wave.pool.includes("isis")));
-  const table = Object.fromEntries([...Object.keys(MONK_ASSASSIN_WEAPON_DROPS), ...Object.values(PYRAMID_GEAR_SOURCES)].map(id => [id, []]));
-  registerMonkAssassinWeaponDrops(table);
-  registerPyramidGearDrops(table);
-  assert.ok(table.isis.some(({ id }) => id === 1256));
+test("katars drop in the Sewers, Byalan, Payon, Geffen, the Goblin Throne and the Pyramid", () => {
+  const katarStages = monster => ["prontera", "sewer", "sunken", "byalan", "payon", "payon_cave", "geffen", "goblin_camp", "goblin_throne", "pyramid"]
+    .filter(stage => stageMonsters(stage).has(monster));
+  const sources = Object.entries(MONK_ASSASSIN_WEAPON_DROPS).filter(([, entries]) => entries.some(({ id }) => katars.includes(id)));
+  assert.deepEqual(Object.fromEntries(sources.map(([monster]) => [monster, katarStages(monster)])), {
+    thief_bug_female: ["sewer"], marse: ["byalan"], wolf: ["payon"], kobold: ["geffen", "goblin_throne"], osiris: ["pyramid"],
+  });
 });
 
 test("registering appends without duplicating or sharing entries", () => {
