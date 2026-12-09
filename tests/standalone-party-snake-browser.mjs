@@ -8,9 +8,10 @@ import {createPartyServer} from "../server/party-server.mjs";
 import {townRealtimeFixture} from "./fixtures/town-realtime.mjs";
 
 // Evil Snake Lord in a party Lantern Festival: three players quick-party into
-// the festival with the rare chance forced to 1. Every member must get the rare
-// boss in its boss list with its sprite loaded, non-hosts must see the host's
-// Evil Snake Lord, and the member who takes over after the host leaves keeps it.
+// the festival with the solo chance set to 0 and lit incense in their stash.
+// The party must still always get Evil Snake Lord, nobody's incense is used,
+// every member has it in its boss list with its sprite loaded, non-hosts see
+// the host's Evil Snake Lord, and the member who takes over keeps it.
 const root=new URL("../",import.meta.url),results=new URL("../test-results/party-snake/",import.meta.url);
 await mkdir(results,{recursive:true});
 const battle=createPartyServer(),battleURL=await battle.listen();
@@ -24,7 +25,7 @@ const town=JSON.parse(await readFile(new URL("../ro-survivors-frontend-2026-12-0
 town.room+="-party-snake-"+crypto.randomUUID().slice(0,8);town.chatRelay={...town.chatRelay,enabled:false};
 const townBus=await townRealtimeFixture();
 const hook=`
-window.__qpTest={world:()=>W,lobby:()=>ce,sheet:id=>{try{return!!re.sheetInfo(id)}catch{return false}},
+window.__qpTest={world:()=>W,lobby:()=>ce,sheet:id=>{try{return!!re.sheetInfo(id)}catch{return false}},incense:()=>Pt().materials[ku]??0,giveIncense(n){const s=Pt();Yo({...s,materials:{...s.materials,[ku]:n}});uT(!0);},
  make(name,job){const c={...OI(job),id:crypto.randomUUID(),name,slot:0,job,look:{gender:'m',hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:1,jobLevel:1};io(c);window.dispatchEvent(new Event('ro-local-save-imported'));}};`;
 const report={errors:[]};let browser;const people=[];
 
@@ -70,13 +71,17 @@ try{
   browser=await chromium.launch({...(existsSync(chrome)?{executablePath:chrome}:{}),headless:true,args:["--enable-unsafe-swiftshader","--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets","--disable-background-timer-throttling","--disable-renderer-backgrounding","--disable-backgrounding-occluded-windows"]});
 
   const people=[await person("蛇王測試甲","swordsman"),await person("蛇王測試乙","mage"),await person("蛇王測試丙","acolyte")];
-  for(const value of people)await value.page.evaluate(async()=>{const m=await import(new URL("build/soul_linker-JI7_ZzFw.js",location.href).href);m.c5.louyang.rare.chance=Number(1);});
+  for(const value of people)await value.page.evaluate(async()=>{const m=await import(new URL("build/soul_linker-JI7_ZzFw.js",location.href).href);m.c5.louyang.rare.chance=0;});
+  for(const value of people)await value.page.evaluate(()=>window.__qpTest.giveIncense(3));
   for(const value of people)await quick(value);
   for(const value of people)await value.page.waitForFunction(()=>!!window.__qpTest.world()?.standaloneParty&&window.__qpTest.world().coop?.started,null,{timeout:90000});
   const states=await Promise.all(people.map(rareState));console.log("after start",JSON.stringify(states));
   report.afterStart=states;
   {
     for(const s of states){assert.equal(s.stage,"louyang");assert.equal(s.rare,"dark_snake_lord");assert.ok(s.inScript);assert.ok(s.sheet,"sprite loaded");}
+    // Party runs never use incense, not even the host's.
+    report.incenseLeft=await Promise.all(people.map(value=>value.page.evaluate(()=>window.__qpTest.incense())));
+    assert.deepEqual(report.incenseLeft,[3,3,3]);
     const host=people[states.findIndex(s=>s.host)],rest=people.filter(p=>p!==host);
     await host.page.evaluate(()=>{const w=window.__qpTest.world();w.spawnBoss("dark_snake_lord",w.player.x+220,w.player.y);});
     for(const value of rest)await value.page.waitForFunction(()=>window.__qpTest.world().enemies.some(e=>!e.dead&&e.def.id==="dark_snake_lord"&&e.sprite),null,{timeout:30000});
