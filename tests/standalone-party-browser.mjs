@@ -342,6 +342,27 @@ try{
   assert.ok(report.mobileBattleGeometry.chat.bottom<=report.mobileBattleGeometry.skills.y,"chat must clear the skill bar");
   assert.ok(report.mobileBattleGeometry.inputHeight>=42);
   assert.equal(report.mobileBattleGeometry.focusRule,true);
+  // The native touch layout pins an open or typing chat under the top HUD and
+  // re-pins it on resize; in battle it must stay above the skill bar instead.
+  const chatBelowHud=async(label)=>{
+    const {chat,skills,toggle,hud}=await c.page.evaluate(()=>{const rect=id=>{const r=document.getElementById(id).getBoundingClientRect();return{x:r.x,y:r.y,right:r.right,bottom:r.bottom};};return{chat:rect("lobby-chat"),skills:rect("skillbar"),toggle:rect("chat-toggle"),hud:rect("basic-info")};});
+    assert.ok(chat.bottom<=skills.y,`chat clears the skill bar (${label})`);
+    assert.ok(chat.y>hud.bottom,`chat stays below the top HUD (${label})`);
+    assert.ok(toggle.bottom<=chat.y,`chat toggle sits above the chat (${label})`);
+  };
+  assert.equal(await c.page.evaluate(()=>document.documentElement.classList.contains("touch")),true,"mobile client uses the touch layout");
+  await c.page.locator('#chat-input').focus();await c.page.waitForTimeout(50);
+  assert.equal(await c.page.locator('#lobby-chat.typing.open').count(),1);
+  await chatBelowHud("typing");
+  await c.page.locator('#chat-input').blur();
+  await c.page.locator('#chat-toggle').click();await c.page.locator('#lobby-chat.collapsed').waitFor({state:'attached'});
+  const collapsed=await c.page.evaluate(()=>({toggle:document.getElementById("chat-toggle").getBoundingClientRect().toJSON(),skills:document.getElementById("skillbar").getBoundingClientRect().toJSON()}));
+  assert.ok(collapsed.toggle.bottom<=collapsed.skills.y||collapsed.toggle.right<=collapsed.skills.x,"collapsed chat toggle clears the skill bar");
+  await c.page.locator('#chat-toggle').click();await c.page.locator('#lobby-chat:not(.collapsed)').waitFor();
+  await c.page.evaluate(()=>window.dispatchEvent(new Event("resize")));await c.page.waitForTimeout(50);
+  await chatBelowHud("reopened");
+  const desktopChat=await a.page.evaluate(()=>({chat:document.getElementById("lobby-chat").getBoundingClientRect().toJSON(),height:innerHeight}));
+  assert.ok(desktopChat.height-desktopChat.chat.bottom<=24,"desktop party chat stays at the bottom left");
   await a.page.screenshot({path:fileURLToPath(new URL("party-combat-desktop.png",results)),animations:"disabled"});
   await c.page.screenshot({path:fileURLToPath(new URL("party-combat-mobile.png",results)),animations:"disabled"});
   for(const [label,size] of [['landscape',{width:844,height:390}],['tablet',{width:768,height:1024}]]){

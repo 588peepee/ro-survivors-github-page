@@ -91,6 +91,8 @@
 .in-south-gate-town .town-player-name:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 2px; }
 @media (max-width: 600px) {
   .in-south-gate-town #lobby-ui #lobby-chat { top: auto; bottom: calc(max(62px, env(safe-area-inset-bottom)) + var(--kb, 0px)); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); width: auto; }
+  /* The keyboard covers the toggle, so a typing chat sits just above the keyboard. */
+  .in-south-gate-town #lobby-ui #lobby-chat.typing { bottom: max(62px, env(safe-area-inset-bottom), calc(var(--kb, 0px) + 8px)); }
   .in-south-gate-town #chat-input, .in-south-gate-town #chat-channel, .in-south-gate-town #chat-emote { min-height: 42px; }
 }
 @media (max-height: 450px) {
