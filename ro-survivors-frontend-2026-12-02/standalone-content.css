@@ -81,6 +81,9 @@
   z-index: 6;
 }
 #battle-controls[hidden] { display: none; }
+/* The run-stats window is opened on purpose, so it sits above the battle strip and the
+   party loot feed (both z-index 6 in #hud) instead of being covered by them. */
+#run-stats { z-index: 7; }
 #hud.has-battle-controls #speed-btn { display: none; }
 .battle-auto-controls { display: grid; gap: 2px; }
 .battle-controls-title {
