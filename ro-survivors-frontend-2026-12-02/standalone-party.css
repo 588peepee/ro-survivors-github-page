@@ -101,11 +101,13 @@ body.in-standalone-party-battle #picker .pk-badge { top: -9px; padding: 1px 8px;
 body.in-standalone-party-battle #picker .pk-lines { margin-top: 4px; padding-top: 4px; gap: 2px; }
 body.in-standalone-party-battle #picker .pk-lines li { font-size: var(--fs-sm); line-height: 1.3; }
 body.in-standalone-party-battle #picker .pk-ribbon span { top: 10px; right: -40px; font-size: var(--fs-xs); }
+/* Long descriptions are cut at a max-height per layout below. The fade is set in
+   px at that cut, so a short list that fits stays fully clear. */
 /* Wide screens: a centred row above the skill bar, below the player. */
 @media (orientation: landscape) and (min-height: 501px) {
   body.in-standalone-party-battle #picker { align-items: flex-end; padding-top: 0; padding-bottom: calc(env(safe-area-inset-bottom) + 140px); }
   body.in-standalone-party-battle #picker .pk-slot { width: 144px; }
-  body.in-standalone-party-battle #picker .pk-lines { max-height: 76px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 78%, transparent); mask-image: linear-gradient(#000 78%, transparent); }
+  body.in-standalone-party-battle #picker .pk-lines { max-height: 76px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 66px, transparent 76px); mask-image: linear-gradient(#000 66px, transparent 76px); }
 }
 @media (orientation: portrait) {
   body.in-standalone-party-battle #picker { --party-pick-top: 236px; }
@@ -117,9 +119,22 @@ body.in-standalone-party-battle #picker .pk-ribbon span { top: 10px; right: -40p
   body.in-standalone-party-battle #picker .pk-slot { width: calc((100vw - 48px) / var(--n, 3) / var(--ui) - 6px); }
   body.in-standalone-party-battle #picker .pk-card { padding: 22px 5px 6px; }
   body.in-standalone-party-battle #picker .pk-art { display: none; }
-  body.in-standalone-party-battle #picker .pk-lines { max-height: 57px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 72%, transparent); mask-image: linear-gradient(#000 72%, transparent); }
+  body.in-standalone-party-battle #picker .pk-lines { max-height: 57px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 47px, transparent 57px); mask-image: linear-gradient(#000 47px, transparent 57px); }
   body.in-standalone-party-battle #picker .pk-name { font-size: var(--fs-md); }
   body.in-standalone-party-battle #picker .pk-sub, body.in-standalone-party-battle #picker .pk-lines li { font-size: var(--fs-xs); }
+  /* Narrow cards: the key number sits in the top-right corner and the rarity
+     label follows the card type on its line ("祝福 [史詩]"); order keeps the
+     label after the type. */
+  body.in-standalone-party-battle #picker .pk-card { display: grid; grid-template-columns: auto 1fr; align-content: start; justify-items: start; align-items: center; gap: 2px 4px; }
+  body.in-standalone-party-battle #picker .pk-card > :is(.pk-art, .pk-name, .pk-lines, .pk-swap) { grid-column: 1 / -1; grid-row: auto; }
+  body.in-standalone-party-battle #picker .pk-card > .pk-sub { grid-column: 1; order: 1; }
+  body.in-standalone-party-battle #picker .pk-card > .pk-badge { grid-column: 2; order: 2; }
+  body.in-standalone-party-battle #picker .pk-card:not(:has(> .pk-sub)) > .pk-badge { grid-column: 1; }
+  body.in-standalone-party-battle #picker .pk-card > .pk-lines { order: 3; justify-self: stretch; }
+  body.in-standalone-party-battle #picker .pk-card > .pk-swap { order: 4; justify-self: stretch; }
+  body.in-standalone-party-battle #picker .pk-key { z-index: 1; left: auto; right: 3px; top: 3px; width: 16px; height: 16px; border-radius: 5px; }
+  body.in-standalone-party-battle #picker .pk-badge { position: static; transform: none; padding: 0 6px; line-height: 1.5; box-shadow: none; }
+  body.in-standalone-party-battle #picker .pk-ribbon span { top: 17px; right: -36px; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
   body.in-standalone-party-battle #picker { --party-pick-top: 4px; }
@@ -127,7 +142,7 @@ body.in-standalone-party-battle #picker .pk-ribbon span { top: 10px; right: -40p
   body.in-standalone-party-battle #picker #pk-cards { flex-wrap: nowrap; gap: 6px; padding: 10px 4px 4px; }
   body.in-standalone-party-battle #picker .pk-slot { width: min(138px, calc(420px / var(--n, 3) / var(--ui) - 6px)); }
   body.in-standalone-party-battle #picker .pk-card { padding: 20px 6px 5px; }
-  body.in-standalone-party-battle #picker .pk-lines { max-height: 44px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 66%, transparent); mask-image: linear-gradient(#000 66%, transparent); }
+  body.in-standalone-party-battle #picker .pk-lines { max-height: 44px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 34px, transparent 44px); mask-image: linear-gradient(#000 34px, transparent 44px); }
   body.in-standalone-party-battle #picker .pk-name { font-size: var(--fs-md); }
   body.in-standalone-party-battle #picker .pk-sub, body.in-standalone-party-battle #picker .pk-lines li { font-size: var(--fs-xs); }
 }
