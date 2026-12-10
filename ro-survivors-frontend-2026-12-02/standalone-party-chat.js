@@ -1,10 +1,12 @@
 import {CHAT_INTERVAL} from "./standalone-town-protocol.js";
 import {createTownChatFeed,rememberTownChat,recentTownChat,nativeTownMessage} from './standalone-town-chat-feed.js';
+import {keepChatAboveKeyboard} from './standalone-chat-keyboard.js';
 
 // Native chrome, separate drafts and transports for public and private chat.
 export function createNativePartyChat({createChat,send,name,releaseKeys,formatEmote,configLoader,
   root=document.getElementById('lobby-chat'),toggle=document.getElementById('chat-toggle'),hud=document.getElementById('hud')}){
   const placements=[root,toggle].map(node=>({node,parent:node.parentNode,next:node.nextSibling})),originalTop=root.style.top,originalHeight=toggle.style.getPropertyValue('--party-chat-height');
+  const bars=['skillbar','runitems'].map(id=>document.getElementById(id)).filter(Boolean);
   for(const {node}of placements)hud.append(node);
   let composing=false,disposed=false,partyOnline=false,publicState='connecting',channel='party',feed=null,chat,lastPartySent=-Infinity;
   const drafts={party:'',general:''};
@@ -61,11 +63,28 @@ export function createNativePartyChat({createChat,send,name,releaseKeys,formatEm
   });
   const nativeTabs=chat.showTabs.bind(chat);
   chat.showTabs=()=>{nativeTabs();const tab=chat.tabs.querySelector('.general');if(tab){tab.textContent='南門';tab.title='南門一般聊天（公開）';}if(chat.currentChannel==='general')chat.chBtn.textContent='南門';};
+  // On touch screens the native chat pins itself under the lobby sign whenever it
+  // opens or the window resizes; in battle it belongs at the bottom.
+  chat.placeBelowSign=()=>{};
   chat.setParty(true);chat.selectChannel('party');
   root.insertBefore(note,chat.form);root.style.top='auto';root.lang='zh-Hant';root.setAttribute('aria-label','隊伍與南門組隊聊天');
   chat.log.setAttribute('role','log');chat.log.setAttribute('aria-live','polite');chat.log.setAttribute('aria-label','聊天紀錄');
-  const measure=()=>{if(!disposed)toggle.style.setProperty('--party-chat-height',`${root.getBoundingClientRect().height}px`);};
-  const resizer=globalThis.ResizeObserver?new ResizeObserver(measure):null;resizer?.observe(root);measure();
+  // Lift the chat and its toggle clear of the skill bar and run items only where
+  // they share columns: beside a centred bar on desktop the chat stays at the bottom.
+  const clearBars=()=>{
+    const boxes=[root,toggle].map(node=>node.getBoundingClientRect()).filter(box=>box.width&&box.height),floor=hud.getBoundingClientRect().bottom;
+    let top=floor;
+    for(const bar of bars){
+      if(!bar.getClientRects().length)continue;const r=bar.getBoundingClientRect();
+      if(r.width&&r.height&&boxes.some(box=>r.left<box.right&&r.right>box.left))top=Math.min(top,r.top);
+    }
+    const value=top<floor?`${Math.ceil(floor-top+8)}px`:'0px';
+    for(const node of [root,toggle])if(node.style.getPropertyValue('--party-chat-clear')!==value)node.style.setProperty('--party-chat-clear',value);
+  };
+  const measure=()=>{if(disposed)return;toggle.style.setProperty('--party-chat-height',`${root.getBoundingClientRect().height}px`);clearBars();};
+  const resizer=globalThis.ResizeObserver?new ResizeObserver(measure):null;for(const node of [root,toggle,...bars])resizer?.observe(node);measure();
+  window.addEventListener('resize',measure);
+  const releaseKeyboard=keepChatAboveKeyboard({root,input:chat.input});
   const feedAbort=new AbortController();
   let source=null;
   const feedTask=createTownChatFeed({configLoader,signal:feedAbort.signal,
@@ -92,7 +111,7 @@ export function createNativePartyChat({createChat,send,name,releaseKeys,formatEm
       if(disposed)return;disposed=true;feedAbort.abort();void feed?.close();void feedTask;
       chat.input.removeEventListener('compositionstart',start);chat.input.removeEventListener('compositionend',end);chat.form.removeEventListener('submit',submit,true);chat.input.removeEventListener('keydown',compositionTab,true);root.removeEventListener('pointerdown',compositionTab,true);root.removeEventListener('click',compositionTab,true);
       for(const type of ['keydown','keyup','pointerdown','pointerup'])root.removeEventListener(type,stop);
-      window.removeEventListener('keydown',keyboard);resizer?.disconnect();if(originalHeight)toggle.style.setProperty('--party-chat-height',originalHeight);else toggle.style.removeProperty('--party-chat-height');note.remove();chat.destroy();root.removeAttribute('aria-label');root.style.top=originalTop;
+      window.removeEventListener('keydown',keyboard);window.removeEventListener('resize',measure);releaseKeyboard();resizer?.disconnect();for(const node of [root,toggle])node.style.removeProperty('--party-chat-clear');if(originalHeight)toggle.style.setProperty('--party-chat-height',originalHeight);else toggle.style.removeProperty('--party-chat-height');note.remove();chat.destroy();root.removeAttribute('aria-label');root.style.top=originalTop;
       for(const {node,parent,next}of placements)parent.insertBefore(node,next?.parentNode===parent?next:null);
     },
   };
