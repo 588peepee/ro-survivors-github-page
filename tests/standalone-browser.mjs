@@ -432,8 +432,13 @@ try {
     const nearest=w.walk.nearestWalkable(hero.x,hero.y);
     if(!Number.isFinite(hero.x)||Math.hypot(nearest[0]-hero.x,nearest[1]-hero.y)>90)throw Error('Orc Hero left the village');
     const summoned=w.enemies.filter(e=>!e.dead&&e.def.id==='orc_warrior').length;
+    // Orc Village counts its residents as Lv 44–48, so a Lv 45 character earns full base EXP from an Orc Warrior.
+    const warrior=w.spawnEnemy('orc_warrior',1,false,{x:x+40,y});
+    w.charExp.level=45;const expBefore=w.charExp.base;w.killEnemy(warrior);
+    const expGained=w.charExp.base-expBefore,fullExp=warrior.def.exp*w.charExp.baseMult;
+    if(Math.abs(expGained-fullExp)>1e-6)throw Error('Orc Warrior EXP was not at full rate: '+expGained+' of '+fullExp);
     w.renderWorld();
-    return {map:w.map.name,mobs:mobs.length,mobKinds:[...new Set(mobs.map(e=>e.def.id))],damage,orcWarriors:summoned};
+    return {map:w.map.name,mobs:mobs.length,mobKinds:[...new Set(mobs.map(e=>e.def.id))],damage,orcWarriors:summoned,warriorExp:expGained};
   });
   await page.waitForTimeout(1500);
   await page.screenshot({path:fileURLToPath(new URL('orc-village.png',results))});
