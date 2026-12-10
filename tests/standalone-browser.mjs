@@ -390,6 +390,7 @@ try {
   });
 
   report.pyramidPartyFlow=await verifyPyramidPartyFlow(page);
+  report.orcVillagePartyFlow=await verifyPyramidPartyFlow(page,"orc_village");
   report.pyramidPlayerContinuity=await verifyPyramidPlayerContinuity(page);
   report.pyramidStatusPull=await verifyPyramidStatusPull(page);
   report.pyramidBoundaryResources=await verifyPyramidBoundaryResources(page);
