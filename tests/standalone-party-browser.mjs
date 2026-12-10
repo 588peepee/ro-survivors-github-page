@@ -222,7 +222,14 @@ try{
     if(await person.page.locator('[data-party-action="close"]').isVisible())await person.page.locator('[data-party-action="close"]').click();
     const size=person.page.viewportSize(),box=await panel.boundingBox();
     assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=size.width+1&&box.y+box.height<=size.height+1);
-    assert.ok(box.x+box.width>size.width*0.6&&box.y+box.height>size.height*0.6,"party window sits bottom right");
+    if(size.width>600)assert.ok(box.x+box.width>size.width*0.6&&box.y+box.height>size.height*0.6,"party window sits bottom right");
+    else{
+      // Phones dock it under the minimap so the bottom row stays free for the NPC prompt.
+      const map=await person.page.locator('.town-minimap').boundingBox();
+      assert.ok(box.x+box.width>size.width*0.9&&box.y>=map.y+map.height,"phone party window sits under the minimap");
+      const prompt=await person.page.evaluate(()=>{const node=document.getElementById('lobby-prompt'),was=node.className,text=node.innerHTML;node.textContent='與圖書館員交談';node.classList.remove('hidden');const r=node.getBoundingClientRect();node.className=was;node.innerHTML=text;return {x:r.x,y:r.y,width:r.width,height:r.height};});
+      assert.ok(box.y+box.height<=prompt.y||box.x>=prompt.x+prompt.width,"phone party window clears the NPC talk prompt");
+    }
   }
   await a.page.screenshot({path:fileURLToPath(new URL("party-window-desktop.png",results)),animations:"disabled"});
   await c.page.screenshot({path:fileURLToPath(new URL("party-window-mobile.png",results)),animations:"disabled"});
