@@ -69,7 +69,9 @@
   /* The heading fills the top left: sit above the minimap, sharing its right edge and width. */
   #south-gate-town #town-quick { top: max(8px, env(safe-area-inset-top)); left: auto; right: max(8px, env(safe-area-inset-right)); transform: none; box-sizing: border-box; width: 98px; min-height: 42px; padding-inline: 6px; font-size: 13px; }
   .town-minimap { top: 60px; right: max(8px, env(safe-area-inset-right)); width: 98px; }
-  .town-minimap .ro-title { display: grid; justify-content: center; gap: 0; text-align: center; font-size: 11px; }
+  /* One row: place on the left, head count on the right; no diamond at this width. */
+  .town-minimap .ro-title { align-items: center; gap: 4px; padding: 5px 7px; font-size: 11px; letter-spacing: 0; white-space: nowrap; }
+  .town-minimap .ro-title::before { display: none; }
   .town-minimap-image { margin: 4px; }
 }
 @media (max-width: 360px) {
