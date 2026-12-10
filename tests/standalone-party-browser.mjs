@@ -348,7 +348,8 @@ try{
     const {chat,skills,toggle,hud}=await c.page.evaluate(()=>{const rect=id=>{const r=document.getElementById(id).getBoundingClientRect();return{x:r.x,y:r.y,right:r.right,bottom:r.bottom};};return{chat:rect("lobby-chat"),skills:rect("skillbar"),toggle:rect("chat-toggle"),hud:rect("basic-info")};});
     assert.ok(chat.bottom<=skills.y,`chat clears the skill bar (${label})`);
     assert.ok(chat.y>hud.bottom,`chat stays below the top HUD (${label})`);
-    assert.ok(toggle.bottom<=chat.y,`chat toggle sits above the chat (${label})`);
+    // The lifted chat leaves the corner beside the centred skill bar free for its toggle.
+    assert.ok(toggle.y>=chat.bottom&&toggle.right<=skills.x&&toggle.bottom>skills.y,`chat toggle sits in the bottom-left corner (${label})`);
   };
   assert.equal(await c.page.evaluate(()=>document.documentElement.classList.contains("touch")),true,"mobile client uses the touch layout");
   await c.page.locator('#chat-input').focus();await c.page.waitForTimeout(50);
@@ -370,6 +371,9 @@ try{
     const box=await c.page.locator('#lobby-chat').boundingBox(),skills=await c.page.locator('#skillbar').boundingBox();
     assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=size.width&&box.y+box.height<=size.height);
     assert.ok(box.x+box.width<=skills.x||box.x>=skills.x+skills.width||box.y+box.height<=skills.y);
+    if(label==='landscape')assert.ok(box.x<size.width/2&&box.x+box.width<=skills.x,'landscape chat sits bottom left, beside the skill bar');
+    const toggle=await c.page.locator('#chat-toggle').boundingBox();
+    assert.ok(toggle.x<=16&&toggle.x+toggle.width<=skills.x&&toggle.y+toggle.height>skills.y&&(toggle.x+toggle.width<=box.x||toggle.y>=box.y+box.height),`chat toggle sits in the bottom-left corner (${label})`);
     await c.page.screenshot({path:fileURLToPath(new URL(`party-combat-${label}.png`,results)),animations:'disabled'});
   }
   await c.page.setViewportSize({width:390,height:844});
