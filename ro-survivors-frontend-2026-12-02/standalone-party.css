@@ -358,3 +358,22 @@ body.in-standalone-party-battle #picker .pk-ribbon span { top: 10px; right: -40p
 #lobby-place #lobby-quick { display: block; margin: 4px auto 2px; padding: 4px 14px; min-height: 30px; pointer-events: auto; white-space: nowrap; }
 #lobby-place #lobby-quick[hidden] { display: none; }
 @media (pointer: coarse) { #lobby-place #lobby-quick { min-height: 40px; } }
+
+/* Party battle: teammate frames sit straight under the player frame, in the
+   slot the base HUD keeps for the buff row, and the buff row moves below them.
+   Otherwise an empty buff row reads as a missing third party member, and buffs
+   coming and going would shove the teammate frames up and down. These tops
+   mirror the base #buffs rules for each breakpoint. */
+#hud > #run-party { top: 92px; }
+html.touch #hud > #run-party { left: max(12px, env(safe-area-inset-left)); top: calc(max(10px, env(safe-area-inset-top)) + 82px); }
+@media (max-width: 720px), (max-height: 500px) {
+  #hud > #run-party { left: 8px; top: 74px; }
+  html.touch #hud > #run-party { left: max(8px, env(safe-area-inset-left)); top: calc(max(10px, env(safe-area-inset-top)) + 64px); }
+}
+@media (max-width: 440px) {
+  #hud > #run-party { top: 78px; }
+  html.touch #hud > #run-party { top: calc(max(10px, env(safe-area-inset-top)) + 68px); }
+}
+/* One shown teammate row is 44px tall plus the 6px gap. */
+#hud:has(> #run-party > .rp-row:not([hidden])) > #buffs { translate: 0 50px; }
+#hud:has(> #run-party > .rp-row:not([hidden]) ~ .rp-row:not([hidden])) > #buffs { translate: 0 100px; }
