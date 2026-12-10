@@ -1,5 +1,6 @@
 const SPEEDS = [1, 2, 3];
 const COMPACT_KEY = "ro-survivors:battle-compact-drops";
+const AUTO_OPEN_KEY = "ro-survivors:battle-auto-open";
 const icon = paths => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const ICONS = {
   compact: icon('<path d="m12 3 6 7-6 7-6-7Z"/><path d="M5 21h14M3 14l2 3m16-3-2 3"/>'),
@@ -77,10 +78,12 @@ export function mountBattleControls({ game, enabled, text, getSpeed, setSpeed,
   pickLevel, pickChest, closePicker, checkpoint, dropName, toast,
   root = document.getElementById("battle-controls"), storage }) {
   if (!root || !enabled || game.endless || game.isStory || game.coop && !game.standaloneParty) return null;
-  let compact = false, settingsStorage;
+  // The auto group starts collapsed; the player's last choice is remembered.
+  let compact = false, autoOpen = false, settingsStorage;
   try {
     settingsStorage = storage ?? globalThis.localStorage;
     compact = !game.standaloneParty && settingsStorage?.getItem(COMPACT_KEY) === "1";
+    autoOpen = settingsStorage?.getItem(AUTO_OPEN_KEY) === "1";
   } catch { /* Session-only setting. */ }
   const labels = {
     compact: () => text("Omitir presentación del botín", "Skip drop display", "略過掉落展示", "Pular exibição dos drops", "ドロップ表示を省略"),
@@ -113,10 +116,28 @@ export function mountBattleControls({ game, enabled, text, getSpeed, setSpeed,
   autoGroup.className = "battle-auto-controls";
   autoGroup.setAttribute("role", "group");
   autoGroup.setAttribute("aria-labelledby", "battle-auto-title");
-  const autoTitle = document.createElement("div");
+  const autoTitle = document.createElement("button");
+  autoTitle.type = "button";
   autoTitle.id = "battle-auto-title";
   autoTitle.className = "battle-controls-title";
-  autoGroup.append(autoTitle);
+  autoTitle.setAttribute("aria-controls", "battle-auto-list");
+  autoTitle.innerHTML = `<span class="battle-auto-title-label"></span><span class="battle-auto-chevron">${icon('<path d="m6 9 6 6 6-6"/>')}</span>`;
+  const autoList = document.createElement("div");
+  autoList.id = "battle-auto-list";
+  autoList.className = "battle-auto-list";
+  autoGroup.append(autoTitle, autoList);
+  autoTitle.addEventListener("click", event => {
+    event.stopPropagation();
+    autoOpen = !autoOpen;
+    try { settingsStorage?.setItem(AUTO_OPEN_KEY, autoOpen ? "1" : "0"); } catch { /* Session-only setting. */ }
+    update();
+  });
+  for (const event of ["pointerdown", "pointerup", "dblclick"]) {
+    autoTitle.addEventListener(event, e => e.stopPropagation());
+  }
+  autoTitle.addEventListener("keydown", event => {
+    if ([" ", "Enter"].includes(event.key)) event.stopPropagation();
+  });
   for (const key of battleControlKeys(game)) {
     const button = document.createElement("button");
     button.type = "button";
@@ -145,18 +166,24 @@ export function mountBattleControls({ game, enabled, text, getSpeed, setSpeed,
     button.addEventListener("keydown", event => {
       if ([" ", "Enter"].includes(event.key)) event.stopPropagation();
     });
-    (key === "speed" ? root : autoGroup).append(button);
+    (key === "speed" ? root : autoList).append(button);
     buttons.set(key, button);
   }
   root.append(autoGroup);
   let signature = "";
   function update() {
     root.hidden = game.state === "over";
-    const state = [compact, game.autoPick, game.autoChest, game.autoDeity, getSpeed(), game.player.dead, labels.speed()];
+    const state = [compact, autoOpen, game.autoPick, game.autoChest, game.autoDeity, getSpeed(), game.player.dead, labels.speed()];
     const next = JSON.stringify(state);
     if (signature === next) return;
     signature = next;
-    autoTitle.textContent = text("Auto", "Auto", "自動", "Auto", "自動");
+    autoTitle.querySelector(".battle-auto-title-label").textContent = text("Auto", "Auto", "自動", "Auto", "自動");
+    autoTitle.setAttribute("aria-expanded", String(autoOpen));
+    autoTitle.title = autoOpen ? text("Ocultar opciones auto", "Hide auto options", "收合自動設定", "Ocultar opções auto", "自動設定を閉じる")
+      : text("Mostrar opciones auto", "Show auto options", "展開自動設定", "Mostrar opções auto", "自動設定を開く");
+    autoList.hidden = !autoOpen;
+    // A collapsed group still shows that something inside it is switched on.
+    autoTitle.classList.toggle("has-active", !autoOpen && (compact || ["autoPick", "autoChest", "autoDeity"].some(key => buttons.has(key) && game[key])));
     const on = text("Sí", "On", "開", "Ligado", "オン");
     const off = text("No", "Off", "關", "Desligado", "オフ");
     for (const [key, button] of buttons) {
