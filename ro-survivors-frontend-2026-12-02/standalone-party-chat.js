@@ -80,6 +80,12 @@ export function createNativePartyChat({createChat,send,name,releaseKeys,formatEm
     }
     const value=top<floor?`${Math.ceil(floor-top+8)}px`:'0px';
     for(const node of [root,toggle])if(node.style.getPropertyValue('--party-chat-clear')!==value)node.style.setProperty('--party-chat-clear',value);
+    // Park the toggle in the bottom-left corner beside a centred skill bar (under a
+    // lifted chat, or across from a chat on the right) unless it would touch either.
+    toggle.classList.add('party-chat-corner');
+    const t=toggle.getBoundingClientRect(),hit=r=>r.width&&r.height&&r.left<t.right+4&&r.right>t.left-4&&r.top<t.bottom+4&&r.bottom>t.top-4;
+    const corner=t.width&&t.height&&t.bottom<=floor&&!hit(root.getBoundingClientRect())&&!bars.some(bar=>bar.getClientRects().length&&hit(bar.getBoundingClientRect()));
+    if(!corner)toggle.classList.remove('party-chat-corner');
   };
   const measure=()=>{if(disposed)return;toggle.style.setProperty('--party-chat-height',`${root.getBoundingClientRect().height}px`);clearBars();};
   const resizer=globalThis.ResizeObserver?new ResizeObserver(measure):null;for(const node of [root,toggle,...bars])resizer?.observe(node);measure();
@@ -111,7 +117,7 @@ export function createNativePartyChat({createChat,send,name,releaseKeys,formatEm
       if(disposed)return;disposed=true;feedAbort.abort();void feed?.close();void feedTask;
       chat.input.removeEventListener('compositionstart',start);chat.input.removeEventListener('compositionend',end);chat.form.removeEventListener('submit',submit,true);chat.input.removeEventListener('keydown',compositionTab,true);root.removeEventListener('pointerdown',compositionTab,true);root.removeEventListener('click',compositionTab,true);
       for(const type of ['keydown','keyup','pointerdown','pointerup'])root.removeEventListener(type,stop);
-      window.removeEventListener('keydown',keyboard);window.removeEventListener('resize',measure);releaseKeyboard();resizer?.disconnect();for(const node of [root,toggle])node.style.removeProperty('--party-chat-clear');if(originalHeight)toggle.style.setProperty('--party-chat-height',originalHeight);else toggle.style.removeProperty('--party-chat-height');note.remove();chat.destroy();root.removeAttribute('aria-label');root.style.top=originalTop;
+      window.removeEventListener('keydown',keyboard);window.removeEventListener('resize',measure);releaseKeyboard();resizer?.disconnect();for(const node of [root,toggle])node.style.removeProperty('--party-chat-clear');toggle.classList.remove('party-chat-corner');if(originalHeight)toggle.style.setProperty('--party-chat-height',originalHeight);else toggle.style.removeProperty('--party-chat-height');note.remove();chat.destroy();root.removeAttribute('aria-label');root.style.top=originalTop;
       for(const {node,parent,next}of placements)parent.insertBefore(node,next?.parentNode===parent?next:null);
     },
   };
