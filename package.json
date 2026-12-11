@@ -17,6 +17,7 @@
     "test:update": "node --test tests/standalone-update.test.mjs && node tests/standalone-update-browser.mjs",
     "build:realtime": "node scripts/build-realtime-client.mjs",
     "test:talents": "node tests/talent-reachability.mjs",
+    "test:awakening": "node tests/standalone-awakening-browser.mjs",
     "party:server": "node server/party-server.mjs",
     "test:party": "node --test tests/standalone-party-*.test.mjs && node tests/standalone-party-browser.mjs",
     "test:tower": "node tests/standalone-tower-browser.mjs",
