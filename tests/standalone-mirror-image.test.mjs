@@ -47,6 +47,10 @@ test("Ninja learns Mirror Image from its Stealth tree, with its icon, effects an
   // Learned from the Stealth tree, below Illusion, as 2nd jobs learn theirs; not drawn before that.
   assert.match(linker, /ninja:\["shuriken","kunai","huuma","flaming_petals","lightning_strike"\]/);
   assert.ok(linker.includes('P(2,3,"illusion",se("Ilusión","nj_bunsinjyutsu",Lt(.015))),P(3,3,"mirror",Ta("ninja","mirror_image"),"illusion"),'));
+  // Below it, a three-point node lengthens the clone; Tatami Gaeshi moved one column left on the same row.
+  assert.ok(linker.includes('P(4,2,"tatami",se("Tatami Gaeshi","nj_tatamigaeshi",na(.02))),P(4,3,"mirror_time",wo("Clon persistente","nj_bunsinjyutsu","mirror_image",{duration:.15},t=>`Mirror Image dura un +${15*t}%.`),"mirror"),'));
+  assert.equal(linker.split('"Clon persistente":').length - 1, 4);
+  assert.equal(linker.split('"Mirror Image dura un +{0}%.":').length - 1, 4);
   assert.match(linker, /Ye\("mirror_image","Mirror Image","nj_bunsinjyutsu",mirrorDesc\$/);
   assert.match(linker, /mirrorBuilders\$\(\{makeClone:p=>new cJ\(p\.def,p\.sprite\.sheets\)/);
   assert.ok(existsSync(new URL("assets/icons/nj_bunsinjyutsu.png", root)));
