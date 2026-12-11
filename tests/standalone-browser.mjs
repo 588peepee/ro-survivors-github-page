@@ -15,6 +15,7 @@ import { verifyPyramidModifiers } from "./pyramid-modifier-browser.mjs";
 import { verifyPyramidAssets } from "./pyramid-assets-browser.mjs";
 import { verifyPyramidNativeCombat } from "./pyramid-native-combat-browser.mjs";
 import { verifyPyramidSkillSafety } from "./pyramid-skill-safety-browser.mjs";
+import { verifyPyramidDashWalls } from "./pyramid-dash-walls-browser.mjs";
 import { verifyPyramidBoundaryResources } from "./pyramid-boundary-resources-browser.mjs";
 import { verifyPyramidStatusPull } from "./pyramid-status-pull-browser.mjs";
 import { verifyPyramidPlayerContinuity } from "./pyramid-player-continuity-browser.mjs";
@@ -395,6 +396,7 @@ try {
   report.pyramidStatusPull=await verifyPyramidStatusPull(page);
   report.pyramidBoundaryResources=await verifyPyramidBoundaryResources(page);
   report.pyramidSkillSafety=await verifyPyramidSkillSafety(page);
+  report.pyramidDashWalls=await verifyPyramidDashWalls(page);
   report.pyramidNativeCombat=await verifyPyramidNativeCombat(page);
   report.pyramidAssets=await verifyPyramidAssets(page);
   report.pyramidModifiers=await verifyPyramidModifiers(page);
