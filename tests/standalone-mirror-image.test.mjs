@@ -43,8 +43,10 @@ function fakeWorld({ near = true } = {}) {
 
 const skill = { eff: () => MIRROR_IMAGE.hp, dur: () => 1 };
 
-test("Ninja learns Mirror Image with its icon, effects and translations", () => {
-  assert.match(linker, /ninja:\["shuriken","kunai","huuma","flaming_petals","lightning_strike","mirror_image"\]/);
+test("Ninja learns Mirror Image from its Stealth tree, with its icon, effects and translations", () => {
+  // Learned from the Stealth tree, below Illusion, as 2nd jobs learn theirs; not drawn before that.
+  assert.match(linker, /ninja:\["shuriken","kunai","huuma","flaming_petals","lightning_strike"\]/);
+  assert.ok(linker.includes('P(2,3,"illusion",se("Ilusión","nj_bunsinjyutsu",Lt(.015))),P(3,3,"mirror",Ta("ninja","mirror_image"),"illusion"),'));
   assert.match(linker, /Ye\("mirror_image","Mirror Image","nj_bunsinjyutsu",mirrorDesc\$/);
   assert.match(linker, /mirrorBuilders\$\(\{makeClone:p=>new cJ\(p\.def,p\.sprite\.sheets\)/);
   assert.ok(existsSync(new URL("assets/icons/nj_bunsinjyutsu.png", root)));
