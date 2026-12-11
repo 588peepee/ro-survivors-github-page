@@ -411,9 +411,9 @@ try {
     const t=window.__roTest;t.close();
     const stage=t.stage('orc_village');
     if(stage?.map!=='gef_fild10'||stage.bosses.map(b=>b.id).join()!=='high_orc,goblin_leader,orc_hero')throw Error('Orc Village stage definition is incomplete');
-    // Orc Village is open in the stage picker (a card without a map shows as coming soon); Labyrinth Forest is not yet.
+    // Orc Village is open in the stage picker (a card without a map shows as coming soon).
     const index=t.We.findIndex(s=>s.id==='orc_village');
-    if(!t.We[index].map||t.We.find(s=>s.id==='labyrinth').map)throw Error('Only Orc Village should leave the coming-soon state');
+    if(!t.We[index].map)throw Error('Orc Village should not be coming soon');
     const gated=t.make('knight','orc-village-gate'),gate=gs=>t.Ym(gated,index,gs);
     if(gate(400).unlocked)throw Error('Orc Village opened before Osiris was beaten');
     gated.mvpsDefeated=['osiris'];
@@ -508,6 +508,13 @@ try {
     const t=window.__roTest;t.close();
     const stage=t.stage('labyrinth');
     if(stage?.map!=='prt_maze02'||stage.bosses.map(b=>b.id).join()!=='vagabond_wolf,ghostring,baphomet')throw Error('Labyrinth stage definition is incomplete');
+    // Labyrinth Forest is open in the solo stage picker and unlocks after Orc Hero at GS 430.
+    const index=t.We.findIndex(s=>s.id==='labyrinth');
+    if(!t.We[index].map)throw Error('Labyrinth Forest should not be coming soon');
+    const gated=t.make('knight','labyrinth-gate'),gate=gs=>t.Ym(gated,index,gs);
+    if(gate(430).unlocked)throw Error('Labyrinth Forest opened before Orc Hero was beaten');
+    gated.mvpsDefeated=['orc_hero'];
+    if(gate(429).unlocked||!gate(430).unlocked)throw Error('Labyrinth Forest does not unlock at GS 430 after Orc Hero');
     const c=t.make('knight');await t.start(c,undefined,{...t.An,bank:1},'labyrinth');
     const w=t.getWorld();await w.world3d.whenReady();w.god=true;
     if(w.map.name!=='prt_maze02'||!w.walk)throw Error('Labyrinth map did not load');
