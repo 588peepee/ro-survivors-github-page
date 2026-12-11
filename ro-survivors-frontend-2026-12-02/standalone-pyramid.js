@@ -69,6 +69,21 @@ export function pyramidClearance(walk, x, y, cellSize = 32, radius = cellSize / 
   return [x, y];
 }
 
+// Dash and leap skills place the player directly (Charge Attack, Shield
+// Charge, New Moon Kick), checking only where they land. After each tick,
+// undo any part of the player's move that entered or crossed a Pyramid wall:
+// the player stops at the wall instead of appearing on its far side. Walking
+// is already swept, never ends inside a wall and moves less than a cell per
+// tick, so it is left alone; jumping a wall takes a move of more than a cell.
+export function keepPyramidPlayerOnSide(game, x, y, cellSize = 32) {
+  const walk = game.walk, player = game.player;
+  if (game.stageId !== "pyramid" || !walk || !player || !walk.walkable(x, y)) return false;
+  if (walk.walkable(player.x, player.y) && (Math.hypot(player.x - x, player.y - y) <= cellSize
+      || walk.lineClear(x, y, player.x, player.y))) return false;
+  [player.x, player.y] = walk.resolveSwept(x, y, player.x, player.y);
+  return true;
+}
+
 export function pyramidSummonId(game, boss, id) {
   return game.stageId === "pyramid" && boss.def.id === "osiris" && id === "zombie" ? "mummy" : id;
 }

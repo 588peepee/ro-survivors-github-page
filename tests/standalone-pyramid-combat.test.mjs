@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canPyramidMeleeHit, canPyramidStep, pyramidClearance, registerPyramidGearDrops, PYRAMID_GEAR_SOURCES,
+import { canPyramidMeleeHit, canPyramidStep, pyramidClearance, keepPyramidPlayerOnSide, registerPyramidGearDrops, PYRAMID_GEAR_SOURCES,
   pyramidSummonId, pyramidChargeDistance, pyramidLootProtected, capturePyramidResource, restorePyramidResource, pyramidMoveDistance } from "../ro-survivors-frontend-2026-12-02/standalone-pyramid.js";
 
 test("Pyramid contact attacks require clear terrain, even at touching distance", () => {
@@ -40,6 +40,31 @@ test("actors keep half a cell from walls without leaving their walkable cell", (
   assert.ok(x < 32 && y < 32);
   assert.deepEqual(pyramidClearance(walk, 70, 100), [80, 100], "a one-cell corridor keeps its centre line");
   assert.deepEqual(pyramidClearance(walk, 100, 10), [100, 10], "points inside walls are left to the caller");
+});
+
+test("a dash that jumps a Pyramid wall stops the player at the wall", () => {
+  // Open floor in columns 0-2 and 5-7, a two-cell wall in columns 3-4.
+  const open = (x, y) => x >= 0 && y >= 0 && x < 256 && y < 96 && (x < 96 || x >= 160);
+  const sweeps = [];
+  const walk = {
+    walkable: open,
+    lineClear(x0, y0, x1, y1) { for (let i = 0; i <= 64; i++) if (!open(x0 + (x1 - x0) * i / 64, y0 + (y1 - y0) * i / 64)) return false; return true; },
+    resolveSwept(x0, y0, x1, y1) { sweeps.push([x0, y0, x1, y1]); return [80, y1]; },
+  };
+  const game = { stageId: "pyramid", walk, player: { x: 208, y: 48 } };
+  assert.equal(keepPyramidPlayerOnSide(game, 48, 48), true);
+  assert.deepEqual([game.player.x, game.player.y], [80, 48]);
+  assert.deepEqual(sweeps, [[48, 48, 208, 48]]);
+
+  game.player = { x: 112, y: 48 };
+  assert.equal(keepPyramidPlayerOnSide(game, 88, 48), true, "a short step that ends inside the wall is also undone");
+  game.player = { x: 70, y: 48 };
+  assert.equal(keepPyramidPlayerOnSide(game, 48, 48), false, "ordinary walking is left alone");
+  game.player = { x: 16, y: 48 };
+  assert.equal(keepPyramidPlayerOnSide(game, 80, 48), false, "a long dash on open floor is left alone");
+  game.player = { x: 208, y: 48 };
+  assert.equal(keepPyramidPlayerOnSide(game, 120, 48), false, "a player already inside a wall is not moved");
+  assert.equal(keepPyramidPlayerOnSide({ ...game, stageId: "payon", player: { x: 208, y: 48 } }, 48, 48), false);
 });
 
 test("new monsters inherit independent gear tables with unchanged item IDs and probabilities", () => {
