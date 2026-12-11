@@ -499,8 +499,18 @@ try {
     if(brain.haste!==.6)throw Error('Warlord\'s Roar did not haste Orc Hero');
     const nearest=w.walk.nearestWalkable(boss.x,boss.y);
     if(!Number.isFinite(boss.x)||Math.hypot(nearest[0]-boss.x,nearest[1]-boss.y)>90)throw Error('Orc Hero left the village during his HP phases');
+    // Spiral Pierce has weight 3, so with all ten skills ready and in range the real
+    // brain picks it 3 times out of a total weight of 12, about 25% of the time.
+    const spiral=brain.skills.findIndex(k=>k.name==='Estocada espiral');
+    if(brain.skills[spiral].weight!==3)throw Error('Spiral Pierce is not weighted');
+    const picks=brain.skills.map(()=>0),cast=brain.cast;brain.cast=(game,index)=>{picks[index]++;};
+    boss.x=x+150;boss.y=y;
+    for(let i=0;i<3000;i++){brain.ready.fill(0);brain.gcd=0;boss.busyUntil=0;boss.castLockUntil=0;brain.update(w,.05);}
+    brain.cast=cast;
+    const casts=picks.reduce((a,b)=>a+b,0),spiralShare=+(picks[spiral]/casts).toFixed(3),eligible=picks.filter(n=>n>0).length;
+    if(casts<2500||spiralShare<.22||spiralShare>.33)throw Error('Spiral Pierce weighting is off: '+JSON.stringify({casts,spiralShare,picks}));
     t.close();
-    return {skills:brain.skills.length,hits,phases};
+    return {skills:brain.skills.length,hits,phases,spiralShare,eligible};
   });
   console.log('Orc Hero skills:',JSON.stringify(report.orcHeroSkills));
 
