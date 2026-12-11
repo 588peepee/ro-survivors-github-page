@@ -532,6 +532,28 @@ try {
     if(!Number.isFinite(bapho.x)||Math.hypot(nearest[0]-bapho.x,nearest[1]-bapho.y)>90)throw Error('Baphomet left the labyrinth');
     const juniors=w.enemies.filter(e=>!e.dead&&e.def.id==='baphomet_jr').length;
     if(!juniors)throw Error('Baphomet Jr. never appeared');
+    // Baphomet's charge reaches 700 and leaves a dark trail that keeps hurting whoever stands on it.
+    const charge=w.bossBrain(bapho).skills.find(skill=>skill.name==='Embestida');
+    if(charge?.range!==700)throw Error('Baphomet charge range is not 700');
+    const cell=w.map.width*64/w.walk.w,reach=760;let lane=null;
+    for(let gy=4;gy<w.walk.h-4&&!lane;gy+=3)for(let gx=4;gx<w.walk.w-4&&!lane;gx+=3)for(let k=0;k<8&&!lane;k++){
+      const x=(gx+.5)*cell,y=(gy+.5)*cell,ang=k*Math.PI/4,ex=x+Math.cos(ang)*reach,ey=y+Math.sin(ang)*reach;
+      if(w.walk.walkable(x,y)&&w.walk.walkable(ex,ey)&&w.walk.lineClear(x,y,ex,ey))lane={x,y,ang};}
+    if(!lane)throw Error('No open lane for the charge in the labyrinth');
+    const along=d=>({x:lane.x+Math.cos(lane.ang)*d,y:lane.y+Math.sin(lane.ang)*d});
+    const brain=w.bossBrains.get(bapho),home={x:bapho.x,y:bapho.y};w.bossBrains.delete(bapho);bapho.x=lane.x;bapho.y=lane.y;
+    const hits=[],hurt=w.hurtPlayer;w.hurtPlayer=(amount,source)=>{if(source===bapho)hits.push(w.time);};
+    const playerHome={x:w.player.x,y:w.player.y},park=()=>{w.player.x=lane.x-Math.sin(lane.ang)*600;w.player.y=lane.y+Math.cos(lane.ang)*600;};
+    const run=secs=>{for(let i=0;i<secs/.05;i++){w.state='playing';bapho.busyUntil=w.time+60;w.tick(.05);}};
+    park();charge.run(w,bapho,{aim:()=>along(reach),rnd:()=>.5});run(1.4);
+    const travelled=Math.hypot(bapho.x-lane.x,bapho.y-lane.y);
+    Object.assign(w.player,along(350));run(2);const onTrail=hits.length;
+    park();run(2);hits.length=0;Object.assign(w.player,along(350));run(1);const afterFade=hits.length;
+    w.hurtPlayer=hurt;Object.assign(w.player,playerHome);Object.assign(bapho,home);bapho.busyUntil=0;if(brain)w.bossBrains.set(bapho,brain);
+    if(travelled<650)throw Error('Baphomet charge travelled only '+Math.round(travelled));
+    if(onTrail<3)throw Error('Dark trail hit only '+onTrail+' times in 2 s');
+    if(afterFade)throw Error('Dark trail still hurts after it faded');
+    const chargeCheck={travelled:Math.round(travelled),onTrail,afterFade};
     // Baphomet's own summon calls up Baphomet Jr. three times as strong as a wave one.
     const children=w.bossBrain(bapho).skills.find(skill=>skill.name==='¡Hijos míos!');
     if(!children)throw Error('Baphomet has no summon skill');
@@ -548,7 +570,7 @@ try {
     const wormExp=w.charExp.base-wormBefore,wormFull=worm.def.exp*w.charExp.baseMult*w.script.mobExp;
     if(Math.abs(wormExp-wormFull)>1e-6)throw Error('Stem Worm EXP was not at full rate: '+wormExp+' of '+wormFull);
     if(levels.vagabond_wolf!==50||levels.ghostring!==51||levels.baphomet!==52)throw Error('Labyrinth boss levels: '+JSON.stringify(levels));
-    return {map:w.map.name,mobs:mobs.length,mobKinds:[...new Set(mobs.map(e=>e.def.id))],damage,baphometJr:juniors,levels,wormExp,summonPower};
+    return {map:w.map.name,mobs:mobs.length,mobKinds:[...new Set(mobs.map(e=>e.def.id))],damage,baphometJr:juniors,levels,wormExp,summonPower,charge:chargeCheck};
   });
   await page.waitForTimeout(1500);
   await page.screenshot({path:fileURLToPath(new URL('labyrinth.png',results))});
