@@ -603,13 +603,16 @@ try {
       const brain=w.bossBrain(boss);w.bossBrains.delete(boss);
       const extra=brain.skills.find(k=>k.name===skill);
       if(!extra)throw Error('Missing stronger-boss skill '+skill);
-      const before=w.hp;
+      const before=w.hp;let lost=0;
       boss.busyUntil=w.time+extra.run(w,boss,{aim:()=>({x,y}),rnd:()=>.25});
-      for(let tick=0;tick<120;tick++){w.state='playing';w.player.x=x;w.player.y=y;w.tick(.05);}
+      // Sum the drops tick by tick: a level-up heal (30% of max HP) can otherwise
+      // cancel a 30%-of-max-HP stronger-boss hit before the end of the window.
+      for(let tick=0;tick<120;tick++){const hp=w.hp;w.state='playing';w.player.x=x;w.player.y=y;w.tick(.05);lost+=Math.max(0,hp-w.hp);}
       const nearest=w.walk.nearestWalkable(boss.x,boss.y);
       if(!Number.isFinite(boss.x)||Math.hypot(nearest[0]-boss.x,nearest[1]-boss.y)>90)throw Error(id+' left the map');
-      if(!(w.hp<before))throw Error(skill+' never hit the player');
-      outcomes.push({stage,id,skill,skills:brain.skills.length,hpLost:+(1-w.hp/before).toFixed(2)});
+      // Only a stronger-boss skill sets this per-boss hit timer, so wave monsters cannot pass for it.
+      if(!(lost>0&&t.getSpecialHitUntil(boss)>0))throw Error(skill+' never hit the player');
+      outcomes.push({stage,id,skill,skills:brain.skills.length,hpLost:+(lost/before).toFixed(2)});
       t.close();
     }
     return outcomes;
