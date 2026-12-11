@@ -1208,36 +1208,36 @@ class Sz{constructor(e){w(this,"buffed",[]);w(this,"tick",0);w(this,"totems",[])
 rollGearQuality(minimum){
   // Tier 1/2 standalone gear: upstream's weights (Common 55 / Uncommon 25 / Rare 13 / Epic 6.6 / Legendary 1.5, raised by
   // discovery; easy keeps Epic x0.7 and Legendary x0.33), except that mobs drop no Common on normal and half the Common on easy.
-  // Each tier is capped at 90% of the tier below, so a higher quality is never more likely than a lower one.
   const easy=this.difficulty.easy===1,enemy=Math.max(0,Math.min(2,minimum)),floor=!easy&&enemy===0?1:enemy;
   const raw=Math.max(0,this.stats.discovery),discovery=raw/(1+raw);
   const w=[55,25,13,6.6,1.5,0].map((weight,tier)=>tier>=floor?weight*Math.pow(1+discovery,tier):0);
   if(easy&&enemy===0)w[0]*=.5;
   if(easy){const keep=[1,1,1,.7,.33,.33];let lost=0,kept=0;for(let tier=0;tier<6;tier++)keep[tier]<1?lost+=w[tier]*(1-keep[tier]):kept+=w[tier];if(lost&&kept){const lift=(kept+lost)/kept;for(let tier=0;tier<6;tier++)w[tier]*=keep[tier]<1?keep[tier]:lift;}}
-  for(let tier=floor+1;tier<6;tier++)if(w[tier]>w[tier-1]*.9)w[tier]=w[tier-1]*.9;
   let pick=ge()*w.reduce((a,b)=>a+b,0);
   for(let tier=0;tier<6;tier++){pick-=w[tier];if(pick<0)return tier;}
   return floor;
 }
 rollT3GearQuality(minimum){
-  // Tier 3 standalone gear: Common 55 / Uncommon 25 / Rare 13 / Epic 6.6 / Legendary 1.5, raised by discovery.
-  // `minimum` is the enemy's usual floor (mob 0, mini 1, MVP 2); on normal difficulty mobs start at Uncommon, minis at Rare
-  // and MVPs at Epic, and on easy mobs keep only half their Common.
-  // Normal difficulty discounts the bosses' lowest tier (mini x0.75, MVP x0.9), then Common and Uncommon x0.385 and Rare x0.55;
-  // each check adds +50% Legendary; Relic opens at 1 check (1% of drops per check for mobs, x2 minis, x3 MVPs).
-  // Those shares come proportionally out of Common..Epic, and each tier is capped at 90% of the tier below,
-  // so a higher quality is never more likely than a lower one, at any discovery.
+  // Tier 3 standalone gear. `minimum` is the enemy's usual floor (mob 0, mini 1, MVP 2).
+  // Easy keeps upstream's roll: Common 55 / Uncommon 25 / Rare 13 / Epic 6.6 / Legendary 1.5 raised by discovery,
+  // Epic x0.7 and Legendary x0.33, and mobs keep only half their Common.
+  // Normal starts each enemy from a fixed spread at 0 checks and no discovery:
+  //   mob Uncommon 30 / Rare 25 / Epic 20 / Legendary 15 / Relic 10, mini Rare 30 / Epic 28 / Legendary 24 / Relic 18,
+  //   MVP Epic 38 / Legendary 35 / Relic 27.
+  // Discovery and checks tilt that spread toward the top: the k-th tier above the floor is multiplied by
+  // x^k, x = (1 + discovery)^2 x (1 + 0.075 x checks). The spreads fall off evenly, so the result never dips and rises again.
   const easy=this.difficulty.easy===1,checks=easy?0:this.t3n;
   const enemy=Math.max(0,Math.min(2,minimum)),floor=easy?enemy:[1,2,3][enemy];
   const raw=Math.max(0,this.stats.discovery),discovery=raw/(1+raw);
-  const w=[55,25,13,6.6,1.5,0].map((weight,tier)=>tier>=floor?weight*Math.pow(1+discovery,tier):0);
-  const take=amount=>{const below=w[0]+w[1]+w[2]+w[3];if(below<=0)return;const keep=Math.max(.01,1-amount/below);for(let tier=0;tier<4;tier++)w[tier]*=keep;};
-  if(!easy){w[floor]*=[1,.75,.9][enemy];w[0]*=.385;w[1]*=.385;w[2]*=.55;}
-  if(easy&&enemy===0)w[0]*=.5;
-  if(checks>0){take(w[4]*.5*checks);w[4]*=1+.5*checks;}
-  if(checks>=1){const relic=w.reduce((a,b)=>a+b,0)*[.01,.02,.03][enemy]*checks*(1+4*discovery);take(relic);w[5]=relic;}
-  if(easy){const keep=[1,1,1,.7,.33,.33];let lost=0,kept=0;for(let tier=0;tier<6;tier++)keep[tier]<1?lost+=w[tier]*(1-keep[tier]):kept+=w[tier];if(lost&&kept){const lift=(kept+lost)/kept;for(let tier=0;tier<6;tier++)w[tier]*=keep[tier]<1?keep[tier]:lift;}}
-  for(let tier=floor+1;tier<6;tier++)if(w[tier]>w[tier-1]*.9)w[tier]=w[tier-1]*.9;
+  let w;
+  if(easy){
+    w=[55,25,13,6.6,1.5,0].map((weight,tier)=>tier>=floor?weight*Math.pow(1+discovery,tier):0);
+    if(enemy===0)w[0]*=.5;
+    const keep=[1,1,1,.7,.33,.33];let lost=0,kept=0;for(let tier=0;tier<6;tier++)keep[tier]<1?lost+=w[tier]*(1-keep[tier]):kept+=w[tier];if(lost&&kept){const lift=(kept+lost)/kept;for(let tier=0;tier<6;tier++)w[tier]*=keep[tier]<1?keep[tier]:lift;}
+  }else{
+    const base=[[30,25,20,15,10],[30,28,24,18],[38,35,27]][enemy],x=Math.pow(1+discovery,2)*(1+.075*checks);
+    w=[0,0,0,0,0,0];base.forEach((weight,k)=>{w[floor+k]=weight*Math.pow(x,k);});
+  }
   let pick=ge()*w.reduce((a,b)=>a+b,0);
   for(let tier=0;tier<6;tier++){pick-=w[tier];if(pick<0)return tier;}
   return floor;
