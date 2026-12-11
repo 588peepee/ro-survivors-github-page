@@ -532,6 +532,15 @@ try {
     if(!Number.isFinite(bapho.x)||Math.hypot(nearest[0]-bapho.x,nearest[1]-bapho.y)>90)throw Error('Baphomet left the labyrinth');
     const juniors=w.enemies.filter(e=>!e.dead&&e.def.id==='baphomet_jr').length;
     if(!juniors)throw Error('Baphomet Jr. never appeared');
+    // Baphomet's own summon calls up Baphomet Jr. three times as strong as a wave one.
+    const children=w.bossBrain(bapho).skills.find(skill=>skill.name==='¡Hijos míos!');
+    if(!children)throw Error('Baphomet has no summon skill');
+    const known=new Set(w.enemies);
+    children.run(w,bapho,{aim:()=>w.player,rnd:()=>.5});
+    const summoned=w.enemies.filter(e=>!known.has(e)&&e.def.id==='baphomet_jr');
+    const wave=w.spawnEnemy('baphomet_jr',(1+w.waveTime/(w.script.hpGrowth??240))*w.mobHp,false,{x:bapho.x,y:bapho.y});
+    const summonPower={count:summoned.length,hp:summoned.map(e=>e.maxHp/wave.maxHp),damage:summoned.map(e=>e.damage/wave.damage),marked:summoned.every(e=>e.summonPower===3),wavePower:wave.summonPower??1};
+    if(summonPower.count!==3||summonPower.hp.concat(summonPower.damage).some(r=>Math.abs(r-3)>.02)||!summonPower.marked||summonPower.wavePower!==1)throw Error('Summoned Baphomet Jr. are not three times as strong: '+JSON.stringify(summonPower));
     w.renderWorld();
     // Labyrinth counts its residents as Lv 48–52, so a Lv 48 character earns full, stage-scaled base EXP from a Stem Worm.
     const worm=w.spawnEnemy('stem_worm',1,false,{x:w.player.x+60,y:w.player.y});
@@ -539,7 +548,7 @@ try {
     const wormExp=w.charExp.base-wormBefore,wormFull=worm.def.exp*w.charExp.baseMult*w.script.mobExp;
     if(Math.abs(wormExp-wormFull)>1e-6)throw Error('Stem Worm EXP was not at full rate: '+wormExp+' of '+wormFull);
     if(levels.vagabond_wolf!==50||levels.ghostring!==51||levels.baphomet!==52)throw Error('Labyrinth boss levels: '+JSON.stringify(levels));
-    return {map:w.map.name,mobs:mobs.length,mobKinds:[...new Set(mobs.map(e=>e.def.id))],damage,baphometJr:juniors,levels,wormExp};
+    return {map:w.map.name,mobs:mobs.length,mobKinds:[...new Set(mobs.map(e=>e.def.id))],damage,baphometJr:juniors,levels,wormExp,summonPower};
   });
   await page.waitForTimeout(1500);
   await page.screenshot({path:fileURLToPath(new URL('labyrinth.png',results))});
