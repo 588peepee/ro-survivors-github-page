@@ -559,18 +559,20 @@ try {
     if(!lane)throw Error('No open lane for the charge in the labyrinth');
     const along=d=>({x:lane.x+Math.cos(lane.ang)*d,y:lane.y+Math.sin(lane.ang)*d});
     const brain=w.bossBrains.get(bapho),home={x:bapho.x,y:bapho.y};w.bossBrains.delete(bapho);bapho.x=lane.x;bapho.y=lane.y;
-    const hits=[],hurt=w.hurtPlayer;w.hurtPlayer=(amount,source)=>{if(source===bapho)hits.push(w.time);};
+    const hits=[],amounts=[],hurt=w.hurtPlayer;w.hurtPlayer=(amount,source)=>{if(source===bapho){hits.push(w.time);amounts.push(amount);}};
     const playerHome={x:w.player.x,y:w.player.y},park=()=>{w.player.x=lane.x-Math.sin(lane.ang)*600;w.player.y=lane.y+Math.cos(lane.ang)*600;};
     const run=secs=>{for(let i=0;i<secs/.05;i++){w.state='playing';bapho.busyUntil=w.time+60;w.tick(.05);}};
     park();charge.run(w,bapho,{aim:()=>along(reach),rnd:()=>.5});run(1.4);
     const travelled=Math.hypot(bapho.x-lane.x,bapho.y-lane.y);
-    Object.assign(w.player,along(350));run(2);const onTrail=hits.length;
+    Object.assign(w.player,along(350));hits.length=0;amounts.length=0;run(2);const onTrail=hits.length,trailHits=[...amounts];
     park();run(2);hits.length=0;Object.assign(w.player,along(350));run(1);const afterFade=hits.length;
     w.hurtPlayer=hurt;Object.assign(w.player,playerHome);Object.assign(bapho,home);bapho.busyUntil=0;if(brain)w.bossBrains.set(bapho,brain);
     if(travelled<650)throw Error('Baphomet charge travelled only '+Math.round(travelled));
     if(onTrail<3)throw Error('Dark trail hit only '+onTrail+' times in 2 s');
     if(afterFade)throw Error('Dark trail still hurts after it faded');
-    const chargeCheck={travelled:Math.round(travelled),onTrail,afterFade};
+    // Each trail tick deals 1.5x Baphomet's attack.
+    if(trailHits.some(a=>Math.abs(a-bapho.damage*1.5)>1e-6))throw Error('Dark trail ticks are not 1.5x attack: '+trailHits+' vs '+bapho.damage);
+    const chargeCheck={travelled:Math.round(travelled),onTrail,afterFade,trailTick:trailHits[0],attack:bapho.damage};
     // Baphomet's own summon calls up Baphomet Jr. three times as strong as a wave one.
     const children=w.bossBrain(bapho).skills.find(skill=>skill.name==='¡Hijos míos!');
     if(!children)throw Error('Baphomet has no summon skill');
