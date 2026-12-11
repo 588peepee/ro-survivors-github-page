@@ -429,10 +429,10 @@ try {
     if(w.script.bgm!=='orc_village')throw Error('Orc Village is not using its native BGM');
     for(const id of ['orc_baby','orc_archer']){const e=w.spawnEnemy(id,1,false,{x:w.player.x+60,y:w.player.y});if(!e)throw Error('Native '+id+' failed to spawn');}
     const [x,y]=w.walk.nearestWalkable(w.player.x,w.player.y);
-    const damage={};
+    const damage={},levels={};
     for(const id of ['high_orc','goblin_leader','orc_hero']){
       const boss=w.spawnBoss(id,x+80,y+80);if(!boss)throw Error('Orc Village boss failed to spawn '+id);
-      damage[id]=boss.damage;boss.hp=boss.maxHp=1e9;
+      damage[id]=boss.damage;levels[id]=boss.def.level;boss.hp=boss.maxHp=1e9;
     }
     if(damage.high_orc<damage.orc_hero*.5||damage.goblin_leader<damage.orc_hero*.5)throw Error('Orc Village mini-bosses were not scaled: '+JSON.stringify(damage));
     for(let tick=0;tick<1200;tick++){w.state='playing';w.tick(.05);}
@@ -440,13 +440,14 @@ try {
     const nearest=w.walk.nearestWalkable(hero.x,hero.y);
     if(!Number.isFinite(hero.x)||Math.hypot(nearest[0]-hero.x,nearest[1]-hero.y)>90)throw Error('Orc Hero left the village');
     const summoned=w.enemies.filter(e=>!e.dead&&e.def.id==='orc_warrior').length;
-    // Orc Village counts its residents as Lv 44–48, so a Lv 45 character earns full base EXP from an Orc Warrior.
+    // Orc Village counts its residents as Lv 44–48, so a Lv 45 character earns full, stage-scaled base EXP from an Orc Warrior.
     const warrior=w.spawnEnemy('orc_warrior',1,false,{x:x+40,y});
     w.charExp.level=45;const expBefore=w.charExp.base;w.killEnemy(warrior);
-    const expGained=w.charExp.base-expBefore,fullExp=warrior.def.exp*w.charExp.baseMult;
+    const expGained=w.charExp.base-expBefore,fullExp=warrior.def.exp*w.charExp.baseMult*w.script.mobExp;
     if(Math.abs(expGained-fullExp)>1e-6)throw Error('Orc Warrior EXP was not at full rate: '+expGained+' of '+fullExp);
     w.renderWorld();
-    return {map:w.map.name,mobs:mobs.length,mobKinds:[...new Set(mobs.map(e=>e.def.id))],damage,orcWarriors:summoned,warriorExp:expGained};
+    if(levels.high_orc!==46||levels.goblin_leader!==47||levels.orc_hero!==48)throw Error('Orc Village boss levels: '+JSON.stringify(levels));
+    return {map:w.map.name,mobs:mobs.length,mobKinds:[...new Set(mobs.map(e=>e.def.id))],damage,orcWarriors:summoned,warriorExp:expGained,levels};
   });
   await page.waitForTimeout(1500);
   await page.screenshot({path:fileURLToPath(new URL('orc-village.png',results))});
@@ -519,10 +520,10 @@ try {
     if(mobs.some(e=>!natives.includes(e.def.id)))throw Error('Labyrinth spawned non-native regulars: '+[...new Set(mobs.map(e=>e.def.id))]);
     for(const id of natives.filter(id=>id!=='baphomet_jr')){const e=w.spawnEnemy(id,1,false,{x:w.player.x+60,y:w.player.y});if(!e)throw Error('Native '+id+' failed to spawn');}
     const [x,y]=w.walk.nearestWalkable(w.player.x,w.player.y);
-    const damage={};
+    const damage={},levels={};
     for(const id of ['vagabond_wolf','ghostring','baphomet']){
       const boss=w.spawnBoss(id,x+80,y+80);if(!boss)throw Error('Labyrinth boss failed to spawn '+id);
-      damage[id]=boss.damage;boss.hp=boss.maxHp=1e9;
+      damage[id]=boss.damage;levels[id]=boss.def.level;boss.hp=boss.maxHp=1e9;
     }
     if(damage.vagabond_wolf<damage.baphomet*.5||damage.ghostring<damage.baphomet*.5)throw Error('Labyrinth mini-bosses were not scaled: '+JSON.stringify(damage));
     for(let tick=0;tick<1200;tick++){w.state='playing';w.tick(.05);}
@@ -532,12 +533,22 @@ try {
     const juniors=w.enemies.filter(e=>!e.dead&&e.def.id==='baphomet_jr').length;
     if(!juniors)throw Error('Baphomet Jr. never appeared');
     w.renderWorld();
-    return {map:w.map.name,mobs:mobs.length,mobKinds:[...new Set(mobs.map(e=>e.def.id))],damage,baphometJr:juniors};
+    // Labyrinth counts its residents as Lv 48–52, so a Lv 48 character earns full, stage-scaled base EXP from a Stem Worm.
+    const worm=w.spawnEnemy('stem_worm',1,false,{x:w.player.x+60,y:w.player.y});
+    w.charExp.level=48;const wormBefore=w.charExp.base;w.killEnemy(worm);
+    const wormExp=w.charExp.base-wormBefore,wormFull=worm.def.exp*w.charExp.baseMult*w.script.mobExp;
+    if(Math.abs(wormExp-wormFull)>1e-6)throw Error('Stem Worm EXP was not at full rate: '+wormExp+' of '+wormFull);
+    if(levels.vagabond_wolf!==50||levels.ghostring!==51||levels.baphomet!==52)throw Error('Labyrinth boss levels: '+JSON.stringify(levels));
+    return {map:w.map.name,mobs:mobs.length,mobKinds:[...new Set(mobs.map(e=>e.def.id))],damage,baphometJr:juniors,levels,wormExp};
   });
   await page.waitForTimeout(1500);
   await page.screenshot({path:fileURLToPath(new URL('labyrinth.png',results))});
   await page.evaluate(()=>window.__roTest.close());
   console.log('Labyrinth:',JSON.stringify(report.labyrinth));
+  // Average base EXP per regular kill keeps rising from Goblin Throne through the fork stages.
+  report.stageExp=await page.evaluate(()=>{const t=window.__roTest;return ['goblin_throne','pyramid','orc_village','labyrinth'].map(id=>{const stage=t.stage(id),ids=[...new Set(stage.waves.flatMap(w=>w.pool))].filter(m=>t.Xe[m]&&!t.Xe[m].boss);return {id,exp:ids.reduce((sum,m)=>sum+t.Xe[m].exp,0)/ids.length*(stage.mobExp??1)};});});
+  for(let i=1;i<report.stageExp.length;i++)assert.ok(report.stageExp[i].exp>report.stageExp[i-1].exp*1.08,`${report.stageExp[i].id} gives less EXP per kill than ${report.stageExp[i-1].id}: ${JSON.stringify(report.stageExp)}`);
+  console.log('EXP per regular kill:',JSON.stringify(report.stageExp));
 
 
   report.hardBosses=await page.evaluate(async()=>{
