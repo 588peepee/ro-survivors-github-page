@@ -105,6 +105,8 @@ function boundedJSON(value, depth = 0, budget = {left:40000}) {
 
 export function validateBattleData(value) {
   if (!record(value) || !kinds.has(value.k) || !boundedJSON(value)) return false;
+  if (["mobs","win","over"].includes(value.k) && value.balls !== undefined
+    && (!Array.isArray(value.balls) || value.balls.length > 32 || value.balls.some(ball => ![0,1,2].includes(ball)))) return false;
   const lists = keys => keys.every(key => Array.isArray(value[key]));
   const rows = (key,min,max=16) => Array.isArray(value[key]) && value[key].every(row => Array.isArray(row) && row.length>=min && row.length<=max);
   const numbers = key => Array.isArray(value[key]) && value[key].every(finite);
