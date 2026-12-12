@@ -18,13 +18,18 @@ const skills = {
   paladin: {
     id: "advanced_martyr", source: "PA_SACRIFICE", icon: "pa_sacrifice",
     name: ["Martyr's Reckoning", ORIGINAL_ADVANCED_SKILL_NAMES.PA_SACRIFICE],
-    description: ["Above 35% HP, spend 5% max HP to blast a target and nearby enemies. Max HP adds up to 30 base damage. Nearby enemies take 70% damage.", "生命高於 35% 時，消耗最大 HP 的 5% 轟擊目標及周圍敵人。最大 HP 會額外提高基礎傷害，最多增加 30，周圍敵人受到主目標傷害的 70%。"],
+    description: ["Above 35% HP, spend 5% max HP to blast a target and nearby enemies. Each HP spent adds one point of damage. Nearby enemies take 70% damage.", "生命高於 35% 時，消耗最大 HP 的 5% 轟擊目標及周圍敵人，每消耗 1 HP 追加 1 點傷害。周圍敵人受到主目標傷害的 70%。"],
     type: "aoe", tags: ["physical", "melee", "area", "holy"],
     range: 175, radius: 106, damage: 78, cooldown: 8, color: 0xffcc67, sound: "ef_endure", noRepeat: true,
     canCast: game => game.hp > game.stats.maxHp * 0.35,
     cast({ game, enemy, point, area, visualOnly }) {
-      if (!visualOnly && !game.god) game.hp = Math.max(1, game.hp - game.stats.maxHp * 0.05);
-      const strength = 1 + Math.min(30, game.stats.maxHp * 0.018) / 78;
+      let spentHp = 0;
+      if (!visualOnly && !game.god) {
+        const previousHp = game.hp;
+        game.hp = Math.max(1, previousHp - game.stats.maxHp * 0.05);
+        spentHp = previousHp - game.hp;
+      }
+      const strength = 1 + spentHp / 78;
       area(point, target => target === enemy ? strength : strength * 0.7);
     },
   },
@@ -346,7 +351,7 @@ const additionalSkills = [
     description: ["For 5 seconds, block 25% of incoming attacks.", "5 秒內有 25% 機率格擋攻擊。"],
     type: "buff", tags: ["buff", "neutral"], self: true, range: 200, duration: 5, cooldown: 15,
     color: 0xc4dbf6, sound: "ef_endure",
-    cast({ buff }) { buff({ block: 0.25 }); },
+    cast({ buff }) { buff({ autoguard: 0.25 }); },
   },
   {
     id: "advanced_berserk", source: "LK_BERSERK", icon: "lk_berserk", name: "Berserk",
@@ -552,8 +557,8 @@ const additionalSkills = [
     type: "buff", tags: ["buff", "neutral"], self: true, range: 260, duration: 3, cooldown: 15,
     color: 0xa9bdc5, sound: "cloaking",
     cast({ game, duration, buff, visualOnly }) {
-      buff({ speed: 0.2 });
       if (!visualOnly) game.hidePlayer(duration);
+      buff({ speed: 0.2, advancedChase: 1 });
     },
   },
   {
@@ -805,7 +810,18 @@ export function registerAdvancedSkills(registry, Weapon, { text, ring, decal, so
         const copied = game.weapons.find(weapon => weapon.id !== game.basicAttack &&
           !isAdvancedSkill(weapon.id) && weapon.type !== "buff" && weapon.cfg?.dmg);
         if (!copied) return false;
-        copied.fireBoosted(game, { kind: "enemy", e: enemy, all: [enemy, ...extraTargets] }, 0.65);
+        const copiedAim = copied.aim(game);
+        if (!copiedAim) return false;
+        // Transfer Preserve's mastery/upgrades while retaining the copied skill's own attack power.
+        const power = this.power(game);
+        const strength = power > 0 && skill.damage > 0 ? damage / (skill.damage * power) : 0;
+        const boost = 0.65 * strength, previousPoisonScale = copied.poisonPowerScale;
+        copied.poisonPowerScale = boost;
+        try { copied.fireBoosted(game, copiedAim, boost); }
+        finally {
+          if (previousPoisonScale === undefined) delete copied.poisonPowerScale;
+          else copied.poisonPowerScale = previousPoisonScale;
+        }
         return true;
       };
       const hit = (target, ratio, status, from = origin) => {
@@ -813,7 +829,17 @@ export function registerAdvancedSkills(registry, Weapon, { text, ring, decal, so
         const targets = target === enemy ? [target, ...extraTargets] : [target];
         for (const recipient of targets) {
           if (canHit(game, from, recipient)) {
-            game.damageEnemy(recipient, damage * ratio, { ...mod.hit, ...status, fromX: from.x, fromY: from.y });
+            let impactFrom = from;
+            if (status?.knock && Math.hypot(recipient.x - from.x, recipient.y - from.y) < 1e-6) {
+              impactFrom = origin;
+              if (Math.hypot(recipient.x - origin.x, recipient.y - origin.y) < 1e-6) {
+                const dx = game.player.facingX || 0, dy = game.player.facingY || 0;
+                impactFrom = { x: recipient.x - (dx || dy ? dx : 1), y: recipient.y - dy };
+              }
+            }
+            game.damageEnemy(recipient, damage * ratio, {
+              ...mod.hit, ...status, fromX: impactFrom.x, fromY: impactFrom.y,
+            });
           }
         }
       };
