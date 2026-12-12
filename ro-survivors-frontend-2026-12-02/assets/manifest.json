@@ -13246,6 +13246,17 @@
         "Weight: 1"
       ]
     },
+    "4079": {
+      "name": "Mantis Card",
+      "image": "cards/4079.png",
+      "description": [
+        "STR +3",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Accessory",
+        "Weight: 1"
+      ]
+    },
     "4080": {
       "name": "Flora Card",
       "image": "cards/4080.png",
@@ -13440,6 +13451,29 @@
         "Weight: 1"
       ]
     },
+    "4115": {
+      "name": "Hunter Fly Card",
+      "image": "cards/4115.png",
+      "description": [
+        "2% chance on hit to absorb 10% of damage dealt as HP.",
+        "Shares the lifesteal cap.",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Weapon",
+        "Weight: 1"
+      ]
+    },
+    "4117": {
+      "name": "Side Winder Card",
+      "image": "cards/4117.png",
+      "description": [
+        "+3% double cast chance.",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Weapon",
+        "Weight: 1"
+      ]
+    },
     "4118": {
       "name": "Earth Petite Card",
       "image": "cards/4118.png",
@@ -13494,6 +13528,18 @@
         "_______________________",
         "Type: Card",
         "Compound on: Shield",
+        "Weight: 1"
+      ]
+    },
+    "4129": {
+      "name": "Baphomet Jr. Card",
+      "image": "cards/4129.png",
+      "description": [
+        "AGI +3",
+        "Critical chance +1%",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Garment",
         "Weight: 1"
       ]
     },
@@ -13857,6 +13903,17 @@
         "Weight: 1"
       ]
     },
+    "4224": {
+      "name": "Stem Worm Card",
+      "image": "cards/4224.png",
+      "description": [
+        "10% chance for a non-boss Brute to drop an extra EXP gem.",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Accessory",
+        "Weight: 1"
+      ]
+    },
     "4225": {
       "name": "Stone Shooter Card",
       "image": "cards/4225.png",
@@ -13993,6 +14050,18 @@
         "_______________________",
         "Type: Card",
         "Compound on: Headgear",
+        "Weight: 1"
+      ]
+    },
+    "4301": {
+      "name": "Killer Mantis Card",
+      "image": "cards/4301.png",
+      "description": [
+        "10% chance when taking a physical hit to make the attacker bleed for 3 seconds.",
+        "Base damage per second equals your max HP.",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Armor",
         "Weight: 1"
       ]
     },
