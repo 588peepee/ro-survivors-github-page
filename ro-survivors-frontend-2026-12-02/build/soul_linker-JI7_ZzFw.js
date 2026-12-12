@@ -5028,7 +5028,7 @@ ${n.fragmentShader.slice(0,i)}  ${a}
   }
 );
 
-// Register the six native Labyrinth cards before building the monster-to-card index.
+// Register monster cards before building the monster-to-card index.
 for (const [name, zh, pt, ja] of [
   ["Stem Worm Card", "灰森靈卡片", "Carta Verme Sábio", "ステムワームカード"],
   ["Side Winder Card", "黑蛇卡片", "Carta Sorrateiro", "サイドワインダーカード"],
@@ -5036,11 +5036,79 @@ for (const [name, zh, pt, ja] of [
   ["Mantis Card", "螳螂卡片", "Carta Louva-a-Deus", "マンティスカード"],
   ["Killer Mantis Card", "狂暴螳螂卡片", "Carta Louva-a-Deus Assassino", "キラーマンティスカード"],
   ["Baphomet Jr. Card", "小巴風特卡片", "Carta Bafomé Jr.", "バフォメットジュニアカード"],
+  ["Orc Lady Card", "獸人女戰士卡片", "Carta Senhora Orc", "オークレディカード"],
+  ["Orc Archer Card", "獸人弓箭手卡片", "Carta Orc Arqueiro", "オークアーチャーカード"],
+  ["Orc Baby Card", "獸人寶寶卡片", "Carta Bebê Orc", "オークベイビーカード"],
+  ["High Orc Card", "獸人戰士長卡片", "Carta Grand Orc", "ハイオークカード"],
+  ["Ghoul Card", "食屍鬼卡片", "Carta Carniçal", "グールカード"],
+  ["Wraith Card", "惡靈卡片", "Carta Espectro", "レイスカード"],
+  ["Khalitzburg Card", "卡利茲堡卡片", "Carta Khalitzburg", "カーリッツバーグカード"],
+  ["Abysmal Knight Card", "深淵騎士卡片", "Carta Cavaleiro do Abismo", "深淵の騎士カード"],
 ]) {
   JL[name] = zh;
   YL[name] = pt;
   XL[name] = ja;
 }
+
+// Orc Archer adds an extra EXP gem chance for Demi-Humans.
+de(4256, "orc_archer", "accessory", 3, [
+  lm("orcArcherChance", chance => eX(
+    `${uo(chance)} de probabilidad de una gema de EXP extra al derrotar un semihumano que no sea jefe.`,
+    `${uo(chance)} chance for a non-boss Demi-Human to drop an extra EXP gem.`,
+    `擊殺人形小怪時有 ${uo(chance)} 機率額外掉落一顆經驗寶石。`,
+    `${uo(chance)} de chance de obter uma gema de EXP extra ao derrotar um Humanoide que não seja chefe.`,
+    `ボス以外の人間形を倒すと ${uo(chance)} の確率でEXPジェムを追加で1個ドロップ。`
+  ))(.10),
+]);
+de(4190, "wraith", "accessory", 3, [SP(.20)]);
+de(4255, "orc_lady", "weapon", 3, [
+  lm("orcDamage", amount => eX(
+    `+${uo(amount)} de daño a orcos, excepto Orc Hero y Orc Lord`,
+    `+${uo(amount)} damage to Orcs except Orc Hero and Orc Lord`,
+    `對獸人傷害 +${uo(amount)}，獸人英雄與獸人酋長除外`,
+    `+${uo(amount)} de dano contra Orcs, exceto Orc Herói e Senhor dos Orcs`,
+    `オークへのダメージ +${uo(amount)}（オークヒーロー、オークロードを除く）`
+  ))(.30),
+]);
+de(4140, "abysmal_knight", "weapon", 3, [
+  lm("physicalBossDamage", amount => eX(
+    `+${uo(amount)} de daño físico a jefes`, `+${uo(amount)} physical damage to bosses`,
+    `對首領的物理傷害 +${uo(amount)}`, `+${uo(amount)} de dano físico contra chefes`,
+    `ボスへの物理ダメージ +${uo(amount)}`
+  ))(.25),
+]);
+de(4375, "orc_baby", "garment", 3, [
+  ca(.02), lm("neutralResist", amount => eX(
+    `-${uo(amount)} de daño recibido de monstruos neutrales`, `-${uo(amount)} damage from Neutral monsters`,
+    `受到無屬性怪物的傷害 -${uo(amount)}`, `-${uo(amount)} de dano recebido de monstros neutros`,
+    `無属性モンスターから受けるダメージ -${uo(amount)}`
+  ))(.10),
+]);
+de(4322, "high_orc", "shield", 3, [
+  ra(1), lm("meleeReflect", amount => eX(
+    `Reflejas el ${uo(amount)} del daño cuerpo a cuerpo recibido`, `Reflect ${uo(amount)} of melee damage taken`,
+    `反射所受近戰傷害的 ${uo(amount)}`, `Reflete ${uo(amount)} do dano corpo a corpo recebido`,
+    `受けた近接ダメージの${uo(amount)}を反射`
+  ))(.05),
+]);
+de(4110, "ghoul", "headgear", 3, [ra(1), it(10)]);
+de(4136, "khalitzburg", "shield", 3, [
+  lm("demonResist", amount => eX(
+    `-${uo(amount)} de daño recibido de demonios`, `-${uo(amount)} damage from Demons`,
+    `受到惡魔型怪物的傷害 -${uo(amount)}`, `-${uo(amount)} de dano recebido de Demônios`,
+    `悪魔形モンスターから受けるダメージ -${uo(amount)}`
+  ))(.30),
+]);
+
+const orcCardTargets = new Set(["orc_warrior", "orc_lady", "orc_baby", "orc_archer", "orc_skeleton", "high_orc"]);
+ha.damageMult.push((game, enemy, hit) => {
+  const { orcDamage, physicalBossDamage } = game.stats.ext;
+  let mult = orcDamage && orcCardTargets.has(enemy.def.id) ? 1 + orcDamage : 1;
+  if (physicalBossDamage && enemy.def.boss && rt[hit.src]?.tags?.includes("physical")) {
+    mult *= 1 + physicalBossDamage;
+  }
+  return mult;
+});
 
 de(4079, "mantis", "accessory", 3, [lc(3)]);
 de(4129, "baphomet_jr", "garment", 3, [rm(3), Me(.01)]);
@@ -5055,12 +5123,12 @@ de(4115, "hunter_fly", "weapon", 3, [
   ))(.02),
 ]);
 de(4224, "stem_worm", "accessory", 3, [
-  lm("stemWormChance", chance => eX(
-    `${uo(chance)} de probabilidad de una gema de EXP extra al derrotar una bestia que no sea jefe.`,
-    `${uo(chance)} chance for a non-boss Brute to drop an extra EXP gem.`,
-    `擊殺動物型小怪時有 ${uo(chance)} 機率額外掉落一顆經驗寶石。`,
-    `${uo(chance)} de chance de obter uma gema de EXP extra ao derrotar um Bruto que não seja chefe.`,
-    `ボス以外の動物形を倒すと ${uo(chance)} の確率でEXPジェムを追加で1個ドロップ。`
+  Ka((stats, chance) => stats.extraGemChance += chance, chance => eX(
+    `+${uo(chance)} de probabilidad de una gema de EXP extra al derrotar a cualquier monstruo que no sea jefe.`,
+    `+${uo(chance)} chance for any non-boss monster to drop an extra EXP gem.`,
+    `擊殺任意小怪時，額外掉落一顆經驗寶石的機率 +${uo(chance)}。`,
+    `+${uo(chance)} de chance de obter uma gema de EXP extra ao derrotar qualquer monstro que não seja chefe.`,
+    `ボス以外のモンスターを倒した時、EXPジェムを追加で1個ドロップする確率 +${uo(chance)}。`
   ))(.10),
 ]);
 de(4301, "killer_mantis", "armor", 3, [

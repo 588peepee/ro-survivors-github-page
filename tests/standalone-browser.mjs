@@ -8,7 +8,7 @@ import { STANDALONE_GEAR_IDS } from "../ro-survivors-frontend-2026-12-02/standal
 import { verifyTalentGates } from "./talent-gates-browser.mjs";
 import { verifyFalcon } from "./falcon-browser.mjs";
 import { verifyMount } from "./mount-browser.mjs";
-import { verifyLabyrinthCards } from "./labyrinth-cards-browser.mjs";
+import { verifyMonsterCards } from "./monster-cards-browser.mjs";
 import { verifyPyramid } from "./pyramid-browser.mjs";
 import { verifyPyramidGameplay } from "./pyramid-gameplay-browser.mjs";
 import { verifyPyramidEdges } from "./pyramid-edge-browser.mjs";
@@ -85,10 +85,13 @@ try {
   assert.equal(main.split(gearRoll).length-1,1);
   const cardRoll="o&&ge()<u&&";
   assert.equal(main.split(cardRoll).length-1,1);
+  const gemRoll="ge() < chance ? E(M) : 0";
+  assert.equal(main.split(gemRoll).length-1,1);
   const pullRoll="const i=ge()*Math.PI*2,r=ge()*s*.18;";
   assert.equal(main.split(pullRoll).length-1,1);
   const instrumented=main.replace(petRoll,"(window.__roPetDropRoll??ge())<un(!!e.def.boss)*c")
     .replace(cardRoll,"o&&(window.__roCardDropRoll??ge())<u&&")
+    .replace(gemRoll,"(window.__roExtraGemRoll??ge()) < chance ? E(M) : 0")
     .replace(gearRoll,"(window.__roGearDropRoll??ge())<ry(gear.id,gear.rate,f)*i")
     .replace(pullRoll,"const i=(window.__roPullRoll??ge())*Math.PI*2,r=(window.__roPullRoll??ge())*s*.18;");
   await page.route("**/build/main-B5fPZH1M.js", route => route.fulfill({ contentType: "text/javascript", body: instrumented + hook }));
@@ -683,7 +686,9 @@ try {
   assert.deepEqual(report.persisted.pet,{intimacy:910,at:1,name:'Existing snake pet'});
   assert.ok(report.persisted.dyes.includes('Shadow'));
   // This fixture adds cards and socketed gear to the shared stash. Run it last.
-  report.labyrinthCards=await verifyLabyrinthCards(page);
+  for (const stage of ["labyrinth", "orc_village", "glast_heim"]) {
+    report[stage + "Cards"] = await verifyMonsterCards(page, stage);
+  }
   assert.deepEqual(errors,[]);
   report.pageErrors=errors;
   await context.close();
