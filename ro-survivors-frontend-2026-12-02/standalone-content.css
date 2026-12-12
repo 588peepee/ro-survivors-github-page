@@ -229,18 +229,6 @@
 .special-dungeons-window .diff-note { display: block; margin-top: 6px; }
 body.pad-nav #sd-close { display: none; }
 
-.advanced-talent-legend {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 8px 10px;
-  border: 1px solid #b9a2d5;
-  border-radius: 8px;
-  background: #f2ebfa;
-  color: #57426f;
-  font-size: var(--fs-md);
-  line-height: 1.6;
-}
-.advanced-talent-legend b { color: #69418d; }
 .talent.advanced {
   border-color: #9364bd;
   background: #f5effb;
@@ -274,7 +262,6 @@ body.pad-nav #sd-close { display: none; }
 .talent.advanced.locked img { filter: grayscale(1); }
 .advanced-talent-kind { margin: 5px 0; color: #74439e; }
 .advanced-skill-info p { margin: 5px 0 0; line-height: 1.5; }
-.advanced-skill-stats { color: var(--ro-muted); font-size: var(--fs-sm); }
 .advanced-talent-bonuses {
   margin-top: 6px;
   padding-top: 4px;
