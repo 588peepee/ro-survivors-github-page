@@ -74,6 +74,11 @@ try{
     await page.evaluate(id=>window.__servicesTest.near(id),id);await page.waitForTimeout(150);
     await page.locator(`[data-town-service="${id}"]`).click();
     await page.locator(`${panel}:not(.hidden)`).waitFor({timeout:20000});
+    if(id==='presets'){
+      await page.locator("#ps-list [data-save='4']:enabled").click();
+      await page.locator("#ps-list [data-load='4']:enabled").waitFor();
+      assert.equal(await page.locator('#ps-list [data-save]').count(),5);
+    }
     if(id==='armory')assert.ok((await page.locator('#npc-dialog .ro-title').textContent()).length>0);
     await page.screenshot({path:fileURLToPath(new URL(`panel-${id}.png`,results)),animations:'disabled'});
     await page.locator(close).click();await page.locator(panel).waitFor({state:'hidden'});
