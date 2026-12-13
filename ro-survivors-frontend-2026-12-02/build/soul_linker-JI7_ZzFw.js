@@ -1,4 +1,4 @@
-import { HIT_DRAIN_FRACTION } from "../standalone-gear-score.js";
+import { BLEED_ON_HIT, HIT_DRAIN_FRACTION, METEOR_ON_HIT } from "../standalone-card-triggers.js";
 import { ADVANCED_JOB_ATTRIBUTE_ATTACK_MULTIPLIER, applyAdvancedJobHp, applyMaxHpMultiplier } from "../standalone-advanced-progression.js";
 import { advancedAppearance } from "../standalone-advanced-outfits.js";
 import { hasInjuredPartyMate, sharePartyHealPulse, sharePartyHealingZone, partyPotionTarget, applyPartyPotion } from "../standalone-party-healing.js";
@@ -5019,13 +5019,13 @@ ${n.fragmentShader.slice(0,i)}  ${a}
     stats.ext.darkLordMeteorChance = (stats.ext.darkLordMeteorChance ?? 0) + chance;
   },
   chance => {
-    const percent = uo(chance);
+    const percent = uo(chance), level = METEOR_ON_HIT.level;
     return {
-      es: `${percent} de probabilidad de lanzar Meteor Storm Nv 5 al recibir daño. Los meteoros pueden aturdir.`,
-      "zh-TW": `受到傷害時有 ${percent} 機率自動念咒隕石術 Lv 5。隕石命中時可能暈眩怪物。`,
-      "pt-BR": `${percent} de chance de conjurar Chuva de Meteoros Nv 5 ao sofrer dano. Os meteoros podem atordoar.`,
-      ja: `ダメージを受けた時に ${percent} の確率でメテオストーム Lv 5 が発動。隕石は敵をスタンさせることがある。`,
-    }[sa.lang] ?? `${percent} chance to cast Lv 5 Meteor Storm when taking damage. The meteors can stun enemies.`;
+      es: `${percent} de probabilidad de lanzar Meteor Storm Nv ${level} al recibir daño. Los meteoros pueden aturdir.`,
+      "zh-TW": `受到傷害時有 ${percent} 機率自動念咒隕石術 Lv ${level}。隕石命中時可能暈眩怪物。`,
+      "pt-BR": `${percent} de chance de conjurar Chuva de Meteoros Nv ${level} ao sofrer dano. Os meteoros podem atordoar.`,
+      ja: `ダメージを受けた時に ${percent} の確率でメテオストーム Lv ${level} が発動。隕石は敵をスタンさせることがある。`,
+    }[sa.lang] ?? `${percent} chance to cast Lv ${level} Meteor Storm when taking damage. The meteors can stun enemies.`;
   }
 );
 
@@ -5092,7 +5092,7 @@ de(4322, "high_orc", "shield", 3, [
     `受けた近接ダメージの${uo(amount)}を反射`
   ))(.05),
 ]);
-de(4110, "ghoul", "headgear", 3, [ra(1), it(3)]);
+de(4110, "ghoul", "headgear", 3, [ra(1), it(5)]);
 de(4136, "khalitzburg", "shield", 3, [
   lm("demonResist", amount => eX(
     `-${uo(amount)} de daño recibido de demonios`, `-${uo(amount)} damage from Demons`,
@@ -5134,11 +5134,11 @@ de(4224, "stem_worm", "accessory", 3, [
 ]);
 de(4301, "killer_mantis", "armor", 3, [
   lm("killerMantisChance", chance => eX(
-    `${uo(chance)} de probabilidad al recibir un golpe físico de hacer sangrar al atacante durante 3 s. El daño base por segundo equivale a tus HP máximos.`,
-    `${uo(chance)} chance when physically hit to make the attacker bleed for 3 s. Base damage per second equals your max HP.`,
-    `受到物理傷害時有 ${uo(chance)} 機率使攻擊者流血 3 秒，每秒基礎傷害等於玩家的最大 HP。`,
-    `${uo(chance)} de chance de causar sangramento por 3 s ao receber um golpe físico. O dano base por segundo equivale ao seu HP máximo.`,
-    `物理ダメージを受けると ${uo(chance)} の確率で攻撃者が3秒間出血。毎秒の基本ダメージは自分の最大HPと同じ。`
+    `${uo(chance)} de probabilidad al recibir un golpe físico de hacer sangrar al atacante durante ${BLEED_ON_HIT.seconds} s. El daño base por segundo equivale a tus HP máximos.`,
+    `${uo(chance)} chance when physically hit to make the attacker bleed for ${BLEED_ON_HIT.seconds} s. Base damage per second equals your max HP.`,
+    `受到物理傷害時有 ${uo(chance)} 機率使攻擊者流血 ${BLEED_ON_HIT.seconds} 秒，每秒基礎傷害等於玩家的最大 HP。`,
+    `${uo(chance)} de chance de causar sangramento por ${BLEED_ON_HIT.seconds} s ao receber um golpe físico. O dano base por segundo equivale ao seu HP máximo.`,
+    `物理ダメージを受けると ${uo(chance)} の確率で攻撃者が${BLEED_ON_HIT.seconds}秒間出血。毎秒の基本ダメージは自分の最大HPと同じ。`
   ))(.10),
 ]);
 

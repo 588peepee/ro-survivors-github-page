@@ -49,6 +49,8 @@ export async function verifyCardScores(page) {
     return {
       cards: cards.length, jobs: jobs.length, split,
       ghoul: [1, 80].map(vit => equipped("knight", 2255, "head_top", 4110, vit)),
+      meteor: equipped("knight", 2404, "shoes", 4168),
+      bleed: [1, 80].map(vit => equipped("knight", 2303, "armor", 4301, vit)),
       abyss: equipped("knight", 1105, "weapon", 4140),
       bow: equipped("hunter", 1708, "weapon", 4117),
       str: ["knight", "hunter", "wizard"].map(job => t.cardScore(4079, job)),
@@ -57,11 +59,17 @@ export async function verifyCardScores(page) {
   });
   assert.ok(result.cards > 100 && result.jobs > 20);
   for (const row of result.ghoul) {
+    assert.equal(row.score, 17);
+    assert.equal(row.total - row.base, row.score);
+    assert.equal(row.regen, 5);
+  }
+  assert.equal(result.split, 14);
+  assert.equal(result.meteor.score, 35);
+  assert.equal(result.meteor.total - result.meteor.base, result.meteor.score);
+  for (const row of result.bleed) {
     assert.equal(row.score, 16);
     assert.equal(row.total - row.base, row.score);
-    assert.equal(row.regen, 3);
   }
-  assert.equal(result.split, 16);
   assert.equal(result.zombie, 7);
   assert.equal(result.jewel, 12);
   assert.equal(result.abyss.total - result.abyss.base, result.abyss.score);
@@ -254,7 +262,7 @@ export async function verifyMonsterCards(page, stage) {
       assert.deepEqual(result.taken, [[100, 5], [100, 0], [100, 0], [90, 0]]);
     } else {
       assert.deepEqual(result.gemCounts, [1]);
-      assert.ok(Math.abs(result.regen - 3) < .00001);
+      assert.ok(Math.abs(result.regen - 5) < .00001);
       for (const dps of result.dot) assert.ok(Math.abs(dps - 120) < .00001);
       assert.deepEqual(result.damage, [100, 125, 125, 100]);
       assert.deepEqual(result.taken, [[100, 0], [70, 0], [100, 0], [100, 0]]);

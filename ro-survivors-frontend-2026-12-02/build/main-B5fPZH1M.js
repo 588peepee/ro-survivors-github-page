@@ -1,4 +1,5 @@
 import { scoreStatChanges } from "../standalone-gear-score.js";
+import { BLEED_ON_HIT, METEOR_ON_HIT, createTriggeredSkill } from "../standalone-card-triggers.js";
 import { createGlastHeimStory, glastAdvancement, hasGlastAdvancement, glastStoryCleared, GLAST_STORY_SPRITES, GLAST_EPILOGUE_MAP } from "../standalone-glast-heim-story.js";
 import { consumePartySupport } from "../standalone-party-healing.js";
 import { bossSummonPower, empowerSummon, summonPowerRow, applyReceivedSummonPower } from "../standalone-boss-summons.js";
@@ -173,7 +174,7 @@ function gg(source, job, isCard = false) {
   if (isCard) {
     for (const bonus of source.bonuses) bonus.apply(after, 1);
   } else source.apply(after, 1);
-  const score = scoreStatChanges(before, after, G5(job), V_, isCard);
+  const score = scoreStatChanges(before, after, G5(job), V_, isCard, we);
   scores.set(job, score);
   return score;
 }
@@ -1714,11 +1715,11 @@ dropPickup(e,t,s,n,o=0,i=-1,r="",l=!1){if(!l&&this.walk&&!this.walk.reachable(t,
     const chance = this.stats.ext.killerMantisChance;
     if (!chance || !attacker || attacker.dead || attacker.removed || this.hp <= 0 || ge() >= chance) return;
     // Use the regular bleed ticks. A weaker counter cannot replace or extend a stronger bleed.
-    const dps = this.stats.maxHp * (1 + this.stats.dotDmg);
+    const dps = this.stats.maxHp * BLEED_ON_HIT.maxHpPerSecond * (1 + this.stats.dotDmg);
     if (attacker.bleedUntil > this.time && attacker.bleedDps > dps) return;
     this.dotSeen = true;
     attacker.bleedDps = dps;
-    attacker.bleedUntil = this.time + 3;
+    attacker.bleedUntil = this.time + BLEED_ON_HIT.seconds;
     attacker.bleedSrc = { part: jt(4301) };
   }
   monsterCardResistance(attacker) {
@@ -1743,8 +1744,7 @@ dropPickup(e,t,s,n,o=0,i=-1,r="",l=!1){if(!l&&this.walk&&!this.walk.reachable(t,
   castDarkLordMeteor(attacker) {
     const chance = this.stats.ext.darkLordMeteorChance ?? 0;
     if (this.hp <= 0 || chance <= 0 || ge() >= chance) return;
-    const meteor = this.darkLordMeteor ??= we.meteor_storm.create();
-    meteor.level = 5;
+    const meteor = this.darkLordMeteor ??= createTriggeredSkill(we, METEOR_ON_HIT);
     const target = attacker ?? this.player;
     meteor.fire(this, { kind: "ground", x: target.x, y: target.y, r: 0 });
   }
