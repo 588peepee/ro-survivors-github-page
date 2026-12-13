@@ -25,7 +25,8 @@ export function mountPvpBattle({game,coop,client,room,jobName,onFinish,onAbort,o
   game.nextBoss=0;game.rareId=null;game.rareAsk=null;game.nextHordeAt=1e9;
   game.stats.revives=0;game.revivesUsed=Number.MAX_SAFE_INTEGER;
   game.revivePlayer=()=>{};
-  const dropPickup=game.dropPickup.bind(game),equipmentDrops=new Set(["chest","loot","card","egg","drop","mystery"]);
+  // Skill chests are part of the current battle's build, not persistent loot.
+  const dropPickup=game.dropPickup.bind(game),equipmentDrops=new Set(["loot","card","egg","drop","mystery"]);
   game.dropPickup=(kind,...args)=>{if(!equipmentDrops.has(kind))return dropPickup(kind,...args);};
   const spawnEnemy=game.spawnEnemy.bind(game),spawn=game.spawn.bind(game),killEnemy=game.killEnemy.bind(game);
   const onGameOver=game.events.onGameOver;

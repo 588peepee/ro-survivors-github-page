@@ -1,3 +1,5 @@
+import {createTownPvpChallenges} from "./standalone-town-pvp.js";
+import {mountTownPvpChallengeView} from "./standalone-town-pvp-ui.js";
 import {PVP_FAIR_UI_ENABLED} from "./standalone-pvp-protocol.js";
 import {
   TOWN_MAP, TOWN_VERSION, MAX_PATH_POINTS,
@@ -104,7 +106,8 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
   const id = whisperIdentity.id, remote = new Map();
   const restoreCamera = installTownCameraGuard(lobby, area, camera, tileSize);
   let disposed = false, network = null, bootGeneration = 0, rooms = null;
-  let partyUI = null;
+  let partyUI = null,pvpChallenges=null,partyPresence="";
+  function refreshPartyPresence(){const next=JSON.stringify([pvpChallenges?.presence(),pvpChallenges?.busy]);if(next!==partyPresence){partyPresence=next;void network?.refresh?.();}}
   let captainUI = null;
   let servicesUI = null;
   let quickParty = null;
@@ -125,7 +128,10 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
     stop:()=>{lobby.keys.clear();lobby.movePath=null;},notify:text=>chatUI.system(text)});
   const inspector = inspect ? createTownInspect({getNetwork:()=>network,readProfile:inspect.profile,system:chatUI.system,
     show:(peerName,peerLook,profile)=>{lobby.keys.clear();lobby.movePath=null;inspect.show(peerName,peerLook,profile);}}) : null;
-  const partyInvites = party ? mountTownPartyInvites({lobby,getNetwork:()=>network,getParty:()=>partyUI,system:chatUI.system,whisperTo:chatUI.whisperTo,getQuick:()=>quickParty,
+  const challengeView=party?mountTownPvpChallengeView({root:document.getElementById("lobby-ui"),lobby,onAccept:()=>void pvpChallenges?.accept(),onDecline:()=>pvpChallenges?.decline(),onCancel:()=>pvpChallenges?.cancel()}):null;
+  if(party)pvpChallenges=createTownPvpChallenges({id,name,getNetwork:()=>network,getParty:()=>partyUI,notify:chatUI.system,onChange:value=>{challengeView.render(value);refreshPartyPresence();}});
+  const challengeTimer=pvpChallenges?setInterval(()=>pvpChallenges.tick(),500):null;
+  const partyInvites = party ? mountTownPartyInvites({lobby,getNetwork:()=>network,getParty:()=>partyUI,system:chatUI.system,whisperTo:chatUI.whisperTo,getQuick:()=>quickParty,getChallenge:()=>partyUI?pvpChallenges:null,
     inspect:inspector?peerId=>inspector.request(peerId):null}) : null;
   const interactionBlocked=()=>[...document.querySelectorAll('.overlay:not(.hidden)')].some(node=>node.id!=='loading'&&!(node.id==='npc-dialog'&&node.querySelector('.standalone-party')));
   if(PVP_FAIR_UI_ENABLED&&party?.pvpBuild){
@@ -139,7 +145,7 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
   // instead of staying together like a party the players built themselves.
   const quickEnded = !!party?.resume && isQuickPartyClient(party.resume);
   if (quickEnded) party.resume.close();
-  const partyReady = party ? mountStandaloneParty({...party,onBattleCount:ui.battleCount,resume:quickEnded?null:party.resume,beforeQuickPvp:()=>quickParty?.cancel(false),interactionBlocked,actions:ui.root.querySelector(".town-actions"),onChange:state=>{if(state.room?.quickQueue||state.room?.mode==="pvp")quickParty?.cancel(false);partyWindow?.update(state);syncQuickEntry();},
+  const partyReady = party ? mountStandaloneParty({...party,onBattleCount:ui.battleCount,resume:quickEnded?null:party.resume,beforeQuickPvp:()=>quickParty?.cancel(false),interactionBlocked,actions:ui.root.querySelector(".town-actions"),onChange:state=>{if(state.challenging||state.room?.quickQueue||state.room?.mode==="pvp")quickParty?.cancel(false);partyWindow?.update(state);syncQuickEntry();refreshPartyPresence();},
     onStart:(client,room)=>{if(quickParty?.owns(room))markQuickPartyClient(client);party.onStart(client,room);}}).then(controller => {
     if (disposed) controller?.destroy(); else partyUI = controller;
     if (!disposed && quickEnded) chatUI.system("快速組隊的戰鬥結束，隊伍已解散。想再出發可以再次快速組隊。");
@@ -160,7 +166,7 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
   };
   const metadata = () => {
     const seeking = quickParty?.presence();
-    return { v: TOWN_VERSION, map: TOWN_MAP, id, name, look: currentLook, lookSeq, motion: makeMotion(), ...(seeking ? { quick: seeking } : {}) };
+    return { v: TOWN_VERSION, map: TOWN_MAP, id, name, look: currentLook, lookSeq, motion: makeMotion(), ...(pvpChallenges&&partyUI?{pvpChallenges:1,pvpBusy:pvpChallenges.busy?1:0,pvpParty:pvpChallenges.presence()}:{}), ...(seeking ? { quick: seeking } : {}) };
   };
   const nativeSetAvatar = lobby.setAvatar;
   lobby.setAvatar = (parts, nextLook, profile) => {
@@ -229,7 +235,7 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
       if (!config.supabaseUrl?.startsWith("https://") || !config.publishableKey?.startsWith("sb_publishable_") || !/^[a-z0-9-]{1,80}$/.test(config.room)) throw new Error("Invalid town configuration");
       rooms.connect(config);
       chatUI.source(config.room);
-      const next = await createTownNetwork({ config, id, metadata, area, jobs, equipment, whisperIdentity, partyInvites: !!partyUI, onParty: message => partyInvites?.receive(message), onInspect: message => inspector?.receive(message), onRelayStatus:chatUI.relayStatus, onPeer: addPeer, onMotion: setMotion, onLeave: leave,
+      const next = await createTownNetwork({ config, id, metadata, area, jobs, equipment, whisperIdentity, partyInvites: !!partyUI, onParty: message => {if(message.data?.type?.startsWith("pvp-"))void pvpChallenges?.receive(message);else partyInvites?.receive(message);}, onInspect: message => inspector?.receive(message), onRelayStatus:chatUI.relayStatus, onPeer: addPeer, onMotion: setMotion, onLeave: leave,
         onLook: (peerId, nextLook) => { if (!disposed) lobby.others.get(peerId)?.setLook(nextLook); },
         onStatus: value => { if (!disposed && generation === bootGeneration) ui.status(value); },
         onCount: number => { if (!disposed && generation === bootGeneration) ui.count(number); },
@@ -303,7 +309,7 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
       window.removeEventListener("offline", offline); window.removeEventListener("online", online);
       void network?.close(); network = null;
       remote.clear(); chatUI.destroy(); lobby.chat = null; ui.destroy(); document.body.classList.remove("in-south-gate-town");
-      inspector?.destroy();inspect?.close?.();quickParty?.destroy();servicesUI?.destroy();captainUI?.destroy();partyInvites?.destroy();partyUI?.destroy();partyWindow?.destroy();
+      clearInterval(challengeTimer);pvpChallenges?.destroy();challengeView?.destroy();inspector?.destroy();inspect?.close?.();quickParty?.destroy();servicesUI?.destroy();captainUI?.destroy();partyInvites?.destroy();partyUI?.destroy();partyWindow?.destroy();
     }
     originalDestroy();
   };

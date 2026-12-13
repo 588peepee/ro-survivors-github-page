@@ -63,6 +63,12 @@ runs:
     - name: Run premade PvP quick matchmaking browser tests
       shell: bash
       run: node tests/standalone-pvp-character-browser.mjs --quick --premade
+    - name: Run named two-party PvP challenge and skill chest browser tests
+      shell: bash
+      run: node tests/standalone-pvp-challenge-browser.mjs
+    - name: Run named PvP duel and skill chest browser tests
+      shell: bash
+      run: node tests/standalone-pvp-challenge-browser.mjs --duel
     - name: Run cross-scene PvP build configuration browser tests
       shell: bash
       run: node tests/standalone-pvp-browser.mjs --build-only
