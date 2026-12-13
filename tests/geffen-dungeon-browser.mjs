@@ -151,6 +151,24 @@ try {
   assert.match(setup.detail,/半血.*0\.6 秒.*無敵.*加倍/);
   for (const name of ["夢魘領主", "雄壯小惡魔", "死靈"]) assert.ok(setup.detail.includes(name), name);
   await page.screenshot({path:"test-results/geffen-picker.png"});
+
+  const loot = page.locator("#stg-detail .stg-loots");
+  const tip = page.locator(".tooltip.item-tip");
+  await loot.getByAltText("骨製頭盔").hover();
+  await tip.waitFor({state:"visible"});
+  assert.equal(await tip.locator("b").first().textContent(), "骨製頭盔");
+  assert.match(await tip.innerText(), /Tier 4/);
+  assert.match(await tip.locator(".base-stats").innerText(), /DEF/);
+  await loot.getByAltText("死靈卡片").hover();
+  assert.equal(await tip.locator("b").first().textContent(), "死靈卡片");
+  assert.match(await tip.innerText(), /武器/);
+  assert.match(await tip.locator(".bon-list").innerText(), /普通攻擊速度/);
+  await page.locator("#stg-detail .stg-boss").first().hover();
+  await tip.waitFor({state:"hidden"});
+  await page.locator("#skill-tip .st-boss-hp").waitFor({state:"visible"});
+  await page.locator("#stg-close").hover();
+  await page.locator("#skill-tip").waitFor({state:"hidden"});
+
   await page.setViewportSize({width:390,height:844});
   await page.locator("#stg-list .sel").scrollIntoViewIfNeeded();
   await page.screenshot({path:"test-results/geffen-picker-mobile.png"});
