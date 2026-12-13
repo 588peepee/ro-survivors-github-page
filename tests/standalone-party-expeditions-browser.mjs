@@ -110,11 +110,25 @@ async function expedition(players,stage,map,mvp){
   assert.equal(await leader.locator("#stg-story").isVisible(),false);
   await leader.locator("#stg-go").click();
   await leader.locator('#npc-dialog [data-t3="bossUp"]').check();
-  await leader.locator('#npc-dialog [data-speed="2"]').click();
-  await leader.locator("#npc-options button.primary").click();
+  const pace=stage==="glast_heim"?2:3;
+  await leader.locator(`#npc-dialog [data-speed="${pace}"]`).click();
+  // Inspect the same task as the click, before the socket can confirm the new trip.
+  const pending=await leader.locator("#npc-options button.primary").evaluate(button=>{
+    button.click();
+    return {
+      summary:document.querySelector(".party-trip-text").textContent,
+      footer:document.querySelector(".pw-trip").textContent,
+      blocked:["ready","trip","start"].every(key=>document.querySelector(`[data-party-action="${key}"]`).disabled),
+    };
+  });
+  assert.ok(pending.summary.includes("x"+pace),pending.summary);
+  assert.ok(pending.footer.includes("確認中")&&pending.footer.includes(pace+"×"),pending.footer);
+  assert.equal(pending.blocked,true);
   for(const p of players){
     await open(p);
     await p.locator(".party-trip-text").filter({hasText:stage==="glast_heim"?"古城":"吉芬地下密穴"}).waitFor();
+    await p.locator(".pw-trip").filter({hasText:`目的地：${pace}×`}).waitFor();
+    assert.ok((await p.locator(".party-trip-text").textContent()).includes("x"+pace));
     await action(p,"ready").click();
   }
   await action(leader,"start").click();
@@ -130,7 +144,7 @@ async function expedition(players,stage,map,mvp){
       w.hurtPlayer=(amount,enemy,share)=>{if(enemy?.def.boss)t.hits.push({amount,share});};
       return [w.map.name,!!w.glastStory,!!w.isStory,w.charExp.jobCap,w.t3Boss,w.difficulty.pace];
     });
-    assert.deepEqual(result,[map,false,false,100,true,2]);
+    assert.deepEqual(result,[map,false,false,100,true,pace]);
   }
   const [host,mate]=await leader.evaluate(()=>window.expedition.world().coop.isHost)?players:[...players].reverse();
   console.log(stage,"both clients entered",map);
