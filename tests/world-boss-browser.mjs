@@ -43,7 +43,7 @@ window.__wbTest={st,io,OI,II,_e,An,Xe,
  run:(w,n)=>{for(let i=0;i<n;i++){w.state='playing';w.tick(.05);}},
  // Ticks without forcing the state, so a run that ended stays over.
  play:(w,n)=>{for(let i=0;i<n&&w.state!=='over';i++)w.tick(.05);},
- wbRun:()=>currentWorldBossRun(),armed:()=>worldBossRunArmed(),Nr,OT,cell:()=>dt/2,
+ wbRun:()=>currentWorldBossRun(),armed:()=>worldBossRunArmed(),Nr,OT,cell:()=>dt/2,setSpeed:oW,speed:()=>qc,
  async armWorld(c){const endpoint=await worldBossServer(),pid=worldBossPlayerId(),job=c.promotion??c.job,
   view=await askWorldBoss(endpoint,{kind:'anon',id:pid,name:c.name,job});armWorldBossRun(createWorldBossRun({endpoint,pid,name:c.name,job,view}));},
  async battle(c){await Zi(c,undefined,{...An,bank:1},'ant_nest');const w=W;await w.world3d.whenReady();w.god=true;
@@ -113,6 +113,7 @@ try {
     for (let i = 0; i < 100 && !document.querySelector("#sd-detail .wb-head"); i++) await new Promise(r => setTimeout(r, 50));
     document.querySelector('[data-nest="world"]').click();
     const note = document.querySelector('#sd-detail [data-out="nest"]').textContent;
+    const card = document.querySelector('#sd-detail .stg-boss[data-mob="maya"] small').textContent;
     document.querySelector("#sd-go").click();
     let w = null;
     for (let i = 0; i < 400 && !(w = t.getWorld())?.stageId?.startsWith("ant_nest"); i++) await new Promise(r => setTimeout(r, 50));
@@ -120,7 +121,12 @@ try {
     const dialog = !!shown && shown.offsetParent !== null;
     await w?.world3d?.whenReady();
     const o = w?.difficulty ?? {};
-    const state = { note, dialog, stage: w?.stageId, armed: t.armed(),
+    // A solo world run plays at a fixed 2x: no speed button, and speed changes are refused.
+    await new Promise(r => setTimeout(r, 300));
+    const speedButton = !!document.querySelector('[data-battle-control="speed"]');
+    t.setSpeed(3);
+    const locked = { speed: t.speed(), pace: w.difficulty.pace, button: speedButton };
+    const state = { note, card, locked, dialog, stage: w?.stageId, armed: t.armed(),
       difficulty: { count: o.count, hp: o.hp, damage: o.damage, speed: o.speed, events: o.events, easy: o.easy ?? 0, pace: o.pace ?? 1, bank: o.bank } };
     // The world layout: start in the middle chamber, a dense 30 s warm-up, the queen there at 0:30.
     const cell = t.cell(), at = ([x, y]) => ({ x: (x + .5) * cell, y: (y + .5) * cell });
@@ -145,7 +151,8 @@ try {
     throw Error("World boss panel: " + JSON.stringify(panel));
   const d = entry.difficulty;
   if (entry.dialog || entry.stage !== "ant_nest" || !entry.armed || !entry.note.includes("固定標準難度")
-    || [d.count, d.hp, d.damage, d.speed, d.events, d.pace].some(v => v !== 1) || d.easy !== 0 || d.bank !== 1)
+    || [d.count, d.hp, d.damage, d.speed, d.events].some(v => v !== 1) || d.pace !== 2 || d.easy !== 0 || d.bank !== 1
+    || !entry.note.includes("2 倍速") || !entry.card.includes("0:30") || entry.locked.speed !== 2 || entry.locked.pace !== 2 || entry.locked.button)
     throw Error("World boss entry did not start at the standard difficulty: " + JSON.stringify(entry));
   console.log("Panel:", JSON.stringify(panel));
   const L = entry.layout, Q = entry.queen;
@@ -194,7 +201,8 @@ try {
   // points go out and the result screen shows this run's points and rank.
   const timeUp = await page.evaluate(async () => {
     const t = window.__wbTest, w = t.getWorld(), run = t.wbRun(), maya = w.bosses.find(b => b.def.id === "maya");
-    const clock = { left: run.left(), mvp: w.mvpUntil - w.time };
+    // Counted from her arrival in game time (the solo run plays at 2x, so more has passed by now).
+    const clock = { left: run.left(), total: run.left() + w.time - maya.bornAt, mvp: w.mvpUntil - w.time };
     w.time += run.left() - .2;
     t.play(w, 10);
     const leaving = { hidden: maya.hiddenUntil > w.time, gone: maya.view.alpha < 1 };
@@ -206,7 +214,7 @@ try {
     t.close();
     return state;
   });
-  if (timeUp.clock.left < 290 || timeUp.clock.left > 300.01 || Math.abs(timeUp.clock.mvp - timeUp.clock.left - .5) > .1)
+  if (Math.abs(timeUp.clock.total - 300) > 1 || timeUp.clock.left <= 0 || Math.abs(timeUp.clock.mvp - timeUp.clock.left - .5) > .1)
     throw Error("The run clock is not five minutes: " + JSON.stringify(timeUp.clock));
   if (!timeUp.leaving.hidden || !timeUp.leaving.removed || timeUp.leaving.dead || timeUp.leaving.meteors || timeUp.over !== "over" || timeUp.ended !== "time" || !timeUp.visible
     || timeUp.hud || timeUp.title !== "討伐結束" || !timeUp.result.includes("本場時間到") || !timeUp.result.includes("本場討伐點") || !timeUp.result.includes("#1"))
