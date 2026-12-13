@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import {
   activateBossFury, BOSS_FURY_MULTIPLIER, captureBossFury, restoreBossFury,
+  bossAttackRate, DOPPELGANGER_FRENZY as frenzy, expireDoppelgangerFrenzy,
   FURY_SECONDS, limitFuryDamage, inFuryBurst,
 } from "../ro-survivors-frontend-2026-12-02/standalone-boss-fury.js";
 
@@ -78,6 +79,91 @@ test("resume retains only the remaining fraction of a single burst and never hea
   assert.equal(restoreBossFury(game,legacy,{}),0);
   assert.deepEqual([legacy.hp,legacy.damage],[120,182]);
   assert.equal(restoreBossFury(game,boss(),{tierFury:true,furyLeft:500}),.6);
+});
+
+const doppelganger = () => ({...boss("mvp"), def:{id:"doppelganger", boss:"mvp"}});
+const arena = () => ({
+  ...stage(4), events:{onBosses() {}}, bosses:[], effects:[],
+  passiveFx(skill, target) { this.effects.push({skill, target}); },
+});
+
+test("only a successful Frenzy cast plays Increase AGI on Doppelganger", () => {
+  const game = arena(), enemy = doppelganger();
+  frenzy.run(game, boss("mvp"));
+  assert.equal(game.effects.length, 0);
+  frenzy.run(game, enemy);
+  frenzy.run(game, enemy);
+  assert.equal(game.effects.length, 1);
+  assert.equal(game.effects[0].skill, "increase_agi");
+  assert.equal(game.effects[0].target, enemy);
+  const restored = doppelganger();
+  restoreBossFury(game, restored, captureBossFury(game, enemy));
+  assert.equal(game.effects.length, 1, "resume must not replay the cast");
+  game.time += frenzy.cd;
+  expireDoppelgangerFrenzy(game, restored);
+  frenzy.run(game, restored);
+  assert.equal(game.effects.length, 2);
+  assert.equal(game.effects[1].target, restored);
+});
+
+test("Doppelganger Frenzy doubles only the attack rate and can overlap the half-HP burst", () => {
+  const game = arena(), enemy = doppelganger();
+  assert.equal(frenzy.can(game, boss()), false);
+  assert.equal(frenzy.can(game, boss("mvp")), false);
+  assert.equal(frenzy.can(game, enemy), true);
+  frenzy.run(game, enemy);
+  assert.equal(bossAttackRate(enemy), 2);
+  assert.deepEqual([enemy.damage, enemy.speedMult, enemy.hp], [91, 1.2, 1000]);
+  game.time += 1;
+  enemy.hp = 500;
+  assert.equal(activateBossFury(game, enemy), true);
+  assert.equal(inFuryBurst(game, enemy), true);
+  assert.equal(frenzy.can(game, enemy), false);
+  game.time = enemy.furyUntil;
+  assert.equal(bossAttackRate(enemy), 4);
+  assert.deepEqual([enemy.damage, enemy.speedMult], [182, 2.4]);
+  frenzy.run(game, enemy);
+  assert.equal(enemy.frenzyUntil, 545, "cannot stack with itself or extend the timer");
+  game.time = 545;
+  expireDoppelgangerFrenzy(game, enemy);
+  assert.equal(bossAttackRate(enemy), 2);
+  assert.deepEqual([enemy.damage, enemy.speedMult], [182, 2.4]);
+  game.time = 549.999;
+  assert.equal(frenzy.can(game, enemy), false);
+  game.time = 550;
+  assert.equal(frenzy.can(game, enemy), true);
+  frenzy.run(game, enemy);
+  assert.equal(bossAttackRate(enemy), 4);
+});
+
+test("Frenzy and its independent cooldown resume before and after half HP", () => {
+  for (const half of [false, true]) {
+    const game = arena(), first = doppelganger();
+    if (half) {
+      first.hp = 500;
+      activateBossFury(game, first);
+      game.time = first.furyUntil;
+    }
+    frenzy.run(game, first);
+    game.time += 2;
+    const saved = captureBossFury(game, first);
+    assert.equal(saved.frenzyLeft, 3);
+    assert.equal(saved.frenzyCooldownLeft, 8);
+    game.time = 620;
+    const restored = {...doppelganger(), hp:first.hp};
+    restoreBossFury(game, restored, saved);
+    assert.equal(bossAttackRate(restored), half ? 4 : 2);
+    game.time += 3;
+    expireDoppelgangerFrenzy(game, restored);
+    assert.equal(bossAttackRate(restored), half ? 2 : 1);
+    const cooldownOnly = captureBossFury(game, restored);
+    assert.equal(cooldownOnly.frenzyLeft, undefined);
+    const next = {...doppelganger(), hp:first.hp};
+    restoreBossFury(game, next, cooldownOnly);
+    assert.equal(frenzy.can(game, next), false);
+    game.time += 5;
+    assert.equal(frenzy.can(game, next), true);
+  }
 });
 
 test("Monk Fury uses the supplied PC client textures and Monk sound", () => {

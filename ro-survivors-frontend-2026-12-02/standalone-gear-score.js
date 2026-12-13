@@ -1,4 +1,4 @@
-import { BLEED_ON_HIT, HIT_DRAIN_FRACTION, METEOR_ON_HIT, createTriggeredSkill } from "./standalone-card-triggers.js";
+import { BLEED_ON_HIT, HIT_DRAIN_FRACTION, METEOR_ON_HIT, NIGHTMARE_CURSE, createTriggeredSkill } from "./standalone-card-triggers.js";
 
 // Score stat changes, never card IDs. Conditional effects use an estimated
 // coverage, not the particular enemies in the currently selected stage.
@@ -39,8 +39,14 @@ function extendedScore(ext, weights, skills) {
     orcArcherChance = 0, orcDamage = 0, neutralResist = 0, demonResist = 0,
     physicalBossDamage = 0, meleeReflect = 0, hunterFlyChance = 0,
     killerMantisChance = 0, darkLordMeteorChance = 0,
+    basicAttackSpeed = 0, bruteExp = 0, bruteDamageTaken = 0, nightmareCurseChance = 0,
+    silenceResist = 0, nightmareSlowResist = 0,
   } = ext;
-  const limited = orcArcherChance * weights.expMult
+  // Only one attack type or one debuff is affected. For Brutes, value the
+  // extra EXP per unit of incoming damage, accounting for the card's drawback.
+  const limited = (orcArcherChance + bruteExp / (1 + bruteDamageTaken)) * weights.expMult
+    + basicAttackSpeed * (weights.haste ?? 0)
+    + (silenceResist + nightmareSlowResist) * weights.stunChance * CONTROL_SHARE
     + orcDamage * weights.damageMult
     + (neutralResist + demonResist) * weights.damageReduction;
   const triggered = darkLordMeteorChance
@@ -49,7 +55,12 @@ function extendedScore(ext, weights, skills) {
   // HP-based damage is measured in multiples of max HP, avoiding a GS
   // feedback loop when other equipment or buffs change the player's HP.
   const bleed = BLEED_ON_HIT.maxHpPerSecond * BLEED_ON_HIT.seconds;
-  return limited * LIMITED_TARGET_SHARE
+  // A slow removes half of movement speed. Do not count it as a full stun.
+  const curse = nightmareCurseChance * (
+    NIGHTMARE_CURSE.mark * NIGHTMARE_CURSE.markTime * weights.damageMult
+    + .5 * NIGHTMARE_CURSE.slow * weights.stunChance * CONTROL_SHARE
+  );
+  return limited * LIMITED_TARGET_SHARE + curse
     + physicalBossDamage * weights.bossEliteMult
     + meleeReflect * weights.endureReflect
     + hunterFlyChance * HIT_DRAIN_FRACTION * weights.lifesteal
