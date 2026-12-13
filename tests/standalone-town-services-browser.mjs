@@ -19,7 +19,10 @@ const hook=`
 window.__servicesTest={lobby:()=>ce,world:()=>W,
   freeze(){W.god=true;W.spawn=()=>{};for(const weapon of W.weapons)weapon.timer=99999;},
   end(win){if(W.story){W.story.destroy();W.story=null;}W.events.onGameOver(win);},
-  make(name){const c={...OI('swordsman'),id:crypto.randomUUID(),name,slot:0,job:'swordsman',look:{gender:'m',hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:1,jobLevel:1};io(c);window.dispatchEvent(new Event('ro-local-save-imported'));},
+  make(name){const c={...OI('swordsman'),id:crypto.randomUUID(),name,slot:0,job:'swordsman',look:{gender:'m',hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:1,jobLevel:1};
+    const originalScore=hl;
+    hl=character=>character.id===c.id&&this.gs!=null?this.gs:originalScore(character);
+    io(c);window.dispatchEvent(new Event('ro-local-save-imported'));},
   // Stand a few cells from the NPC, on the plaza side, so its name is on screen.
   // The plaza centre: on the gate path, level with the outer stylist/jeweler pair.
   // Stand at an arrival point: fx, fy from -0.5 to 0.5 across the arrival spread.
@@ -82,6 +85,15 @@ try{
   }
   for(const [id,[panel,go]]of Object.entries(BATTLES)){
     await page.evaluate(id=>window.__servicesTest.near(id),id);await page.waitForTimeout(150);
+    if(id==='festival'){
+      await page.evaluate(()=>window.__servicesTest.gs=299);
+      await page.locator('[data-town-service="festival"]').click();
+      await page.locator(go).click();
+      assert.match(await page.locator('#npc-dialog:not(.hidden) #npc-text').textContent(),/300.*299/);
+      assert.equal(await page.locator('#npc-dialog .diff').count(),0);
+      await page.locator('#npc-options button.primary').click();
+      await page.evaluate(()=>window.__servicesTest.gs=300);
+    }
     await page.locator(`[data-town-service="${id}"]`).click();await page.locator(`${panel}:not(.hidden)`).waitFor({timeout:20000});
     await page.locator(go).click();
     // Louyang asks for a difficulty first; the arena starts straight away.
@@ -89,6 +101,7 @@ try{
     const dialog=page.locator('#npc-dialog:not(.hidden) #npc-options button.primary');
     await Promise.race([started,dialog.waitFor({timeout:60000}).then(()=>dialog.click())]);
     await started;report[`${id}Stage`]=await page.evaluate(()=>window.__servicesTest.world().stage?.id??window.__servicesTest.world().stageId??null);
+    if(id==='festival')assert.equal(report.festivalStage,'louyang','GS 300 can enter at level 1');
     await page.evaluate(()=>window.__servicesTest.freeze());await page.evaluate(()=>window.__servicesTest.end(false));
     await page.locator('#gameover:not(.hidden)').waitFor();assert.equal(await page.locator('#btn-restart').textContent(),'返回南門');
     await page.locator('#btn-restart').click();
