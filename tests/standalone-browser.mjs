@@ -603,7 +603,7 @@ try {
   report.glastHeim=await page.evaluate(async()=>{
     const t=window.__roTest;t.close();
     const stage=t.stage('glast_heim');
-    if(stage?.map!=='gl_chyard'||stage.bosses.map(b=>b.id).join()!=='abysmal_knight,skeleton_general,dark_lord')throw Error('Glast Heim stage definition is incomplete');
+    if(stage?.map!=='gl_chyard'||stage.bosses.map(b=>b.id).join()!=='skeleton_general,abysmal_knight,dark_lord')throw Error('Glast Heim stage definition is incomplete');
     // Glast Heim follows Labyrinth Forest in the solo stage picker and unlocks after Baphomet at GS 460.
     const index=t.We.findIndex(s=>s.id==='glast_heim');
     if(t.We[index-1]?.id!=='labyrinth'||!t.We[index].map)throw Error('Glast Heim is not open right after Labyrinth Forest');
@@ -628,11 +628,11 @@ try {
     if(!mobs.some(e=>['ghoul','wraith','khalitzburg'].includes(e.def.id)))throw Error('Glast Heim waves did not spawn its undead');
     const [x,y]=w.walk.nearestWalkable(w.player.x,w.player.y);
     const damage={},levels={};
-    for(const id of ['abysmal_knight','skeleton_general','dark_lord']){
+    for(const {id} of stage.bosses){
       const boss=w.spawnBoss(id,x+80,y+80);if(!boss)throw Error('Glast Heim boss failed to spawn '+id);
       damage[id]=boss.damage;levels[id]=boss.def.level;boss.hp=boss.maxHp=1e9;
     }
-    if(damage.abysmal_knight<damage.dark_lord*.5||damage.skeleton_general<damage.dark_lord*.5)throw Error('Glast Heim mini-bosses were not scaled: '+JSON.stringify(damage));
+    if(damage.skeleton_general!==49||damage.abysmal_knight!==51||damage.dark_lord!==68)throw Error('Glast Heim mini-bosses were not scaled: '+JSON.stringify(damage));
     for(let tick=0;tick<1200;tick++){w.state='playing';w.tick(.05);}
     const lord=w.bosses.find(b=>b.def.id==='dark_lord');
     const nearest=w.walk.nearestWalkable(lord.x,lord.y);
@@ -643,7 +643,7 @@ try {
     w.charExp.level=52;const before=w.charExp.base;w.killEnemy(skeleton);
     const skeletonExp=w.charExp.base-before,skeletonFull=skeleton.def.exp*w.charExp.baseMult*w.script.mobExp;
     if(Math.abs(skeletonExp-skeletonFull)>1e-6)throw Error('Skeleton EXP was not at full rate: '+skeletonExp+' of '+skeletonFull);
-    if(levels.abysmal_knight!==54||levels.skeleton_general!==55||levels.dark_lord!==56)throw Error('Glast Heim boss levels: '+JSON.stringify(levels));
+    if(levels.abysmal_knight!==55||levels.skeleton_general!==54||levels.dark_lord!==56)throw Error('Glast Heim boss levels: '+JSON.stringify(levels));
     w.renderWorld();
     return {map:w.map.name,mobs:mobs.length,mobKinds:[...new Set(mobs.map(e=>e.def.id))],damage,levels,summoned,skeletonExp};
   });
