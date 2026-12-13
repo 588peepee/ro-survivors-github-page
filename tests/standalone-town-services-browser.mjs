@@ -5,7 +5,7 @@ import {existsSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
 import {townRealtimeFixture} from './fixtures/town-realtime.mjs';
-import {TOWN_ARRIVAL,TOWN_PLAZA_LAYOUT} from '../ro-survivors-frontend-2026-12-02/standalone-town-services.js';
+import {TOWN_ARRIVAL,TOWN_GATE_DX} from '../ro-survivors-frontend-2026-12-02/standalone-town-services.js';
 
 // Walk to each central-plaza service NPC repeated at the south gate, open its
 // usual panel, close it, and come back to the same online south gate.
@@ -23,10 +23,13 @@ window.__servicesTest={lobby:()=>ce,world:()=>W,
     const originalScore=hl;
     hl=character=>character.id===c.id&&this.gs!=null?this.gs:originalScore(character);
     io(c);window.dispatchEvent(new Event('ro-local-save-imported'));},
-  // Stand a few cells from the NPC, on the plaza side, so its name is on screen.
-  // The plaza centre: on the gate path, level with the outer stylist/jeweler pair.
   // Stand at an arrival point: fx, fy from -0.5 to 0.5 across the arrival spread.
-  arrive(fx,fy,arrival,eventY){const event=ce.npcs.find(value=>value.id==='event');ce.player.x=event.x+fx*arrival.spreadX*32;ce.player.y=event.y+(arrival.y-eventY+fy*arrival.spreadY)*32;ce.movePath=null;},
+  arrive(fx,fy){
+    const arrival=${JSON.stringify(TOWN_ARRIVAL)};
+    ce.player.x=ce.center.x+(${TOWN_GATE_DX}+arrival.x+fx*arrival.spreadX)*ta;
+    ce.player.y=ce.center.y+(arrival.y+fy*arrival.spreadY)*ta;
+    ce.movePath=null;
+  },
   middle(){const find=id=>ce.npcs.find(value=>value.id===id);return{x:(find('chronicle').x+find('captain').x)/2,y:find('stylist').y};},
   near(id){const npc=ce.npcs.find(value=>value.id===id),middle=this.middle().x;ce.player.x=npc.x+Math.sign(middle-npc.x)*96;ce.player.y=npc.y+64;ce.movePath=null;},
   npcs:()=>ce.npcs.map(npc=>({id:npc.id,x:npc.x,y:npc.y,label:npc.label.textContent}))
@@ -55,15 +58,14 @@ try{
   await page.locator('#sp-play').click();await page.locator('#charselect:not(.hidden)').waitFor();await page.evaluate(()=>window.__servicesTest.make('南門服務測試'));await page.locator('#btn-town').click();
   await page.locator('#south-gate-town[data-connection="online"]').waitFor({timeout:60000});await page.locator('#loading').waitFor({state:'hidden'});
   await page.locator('[data-town-service]').first().waitFor();
-  // What players see from the corners of the arrival spread: no talk prompt,
-  // every name on screen and clear of the top-centre buttons.
+  // No talk prompt at either corner of the arrival spread.
   for(const [name,fx,fy]of [['north-west',-0.5,-0.5],['south-east',0.5,0.5]]){
-    await page.evaluate(([fx,fy,arrival,eventY])=>window.__servicesTest.arrive(fx,fy,arrival,eventY),[fx,fy,TOWN_ARRIVAL,TOWN_PLAZA_LAYOUT.event.y]);await page.waitForTimeout(400);
+    await page.evaluate(([fx,fy])=>window.__servicesTest.arrive(fx,fy),[fx,fy]);await page.waitForTimeout(400);
     report[`prompt-${name}`]=await page.evaluate(()=>!!window.__servicesTest.lobby().near);
     assert.equal(report[`prompt-${name}`],false,`no talk prompt at the ${name} arrival corner`);
     await page.screenshot({path:fileURLToPath(new URL(`arrival-${name}.png`,results)),animations:'disabled'});
   }
-  await page.evaluate(([arrival,eventY])=>window.__servicesTest.arrive(0,0,arrival,eventY),[TOWN_ARRIVAL,TOWN_PLAZA_LAYOUT.event.y]);await page.waitForTimeout(300);
+  await page.evaluate(()=>window.__servicesTest.arrive(0,0));await page.waitForTimeout(300);
   report.npcs=await page.evaluate(()=>window.__servicesTest.npcs());
   assert.deepEqual(report.npcs.map(npc=>npc.id).sort(),['armory','captain','chronicle','event','festival','jeweler','librarian','petkeeper','presets','smith','stylist','vendor']);
   // East and west arcs mirror each other across the gate path.
@@ -74,7 +76,17 @@ try{
   assert.equal(await page.locator('#south-gate-town').getAttribute('data-players'),'1','NPCs are scenery, not players');
   await page.screenshot({path:fileURLToPath(new URL('south-gate-services.png',results)),animations:'disabled'});
   for(const [id,[panel,close]]of Object.entries(PANELS)){
-    await page.evaluate(id=>window.__servicesTest.near(id),id);await page.waitForTimeout(150);
+    if(id==='event'){
+      // Approach the dungeon from the gate path, past the festival host.
+      await page.evaluate(([x,y])=>{
+        const lobby=window.__servicesTest.lobby();
+        lobby.player.x=x;lobby.player.y=y;lobby.movePath=null;
+      },[axis,at.festival.y]);
+      await page.waitForTimeout(300);
+      await page.screenshot({path:fileURLToPath(new URL('south-gate-wall.png',results)),animations:'disabled'});
+    }else{
+      await page.evaluate(id=>window.__servicesTest.near(id),id);await page.waitForTimeout(150);
+    }
     await page.locator(`[data-town-service="${id}"]`).click();
     await page.locator(`${panel}:not(.hidden)`).waitFor({timeout:20000});
     if(id==='presets'){
