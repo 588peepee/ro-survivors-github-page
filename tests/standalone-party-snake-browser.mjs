@@ -29,7 +29,11 @@ const townBus=await townRealtimeFixture();
 const hook=`
 Be.fpsCap=true;Be.fpsLimit=15;
 window.__qpTest={world:()=>W,lobby:()=>ce,materials:()=>Pt().materials,stageIndex:id=>We.findIndex(stage=>stage.id===id),sheet:id=>{try{return!!re.sheetInfo(id)}catch{return false}},incense:()=>Pt().materials[ku]??0,giveIncense(n){const s=Pt();Yo({...s,materials:{...s.materials,[ku]:n}});uT(!0);},
- make(name,job){const c={...OI(job),id:crypto.randomUUID(),name,slot:0,job,look:{gender:'m',hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:1,jobLevel:1};io(c);window.dispatchEvent(new Event('ro-local-save-imported'));}};`;
+ gs:300,
+ make(name,job){const c={...OI(job),id:crypto.randomUUID(),name,slot:0,job,look:{gender:'m',hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:1,jobLevel:1};
+   const originalScore=hl;
+   hl=character=>character.id===c.id?this.gs:originalScore(character);
+   io(c);window.dispatchEvent(new Event('ro-local-save-imported'));}};`;
 const report={errors:[]};let browser;const people=[];
 
 async function person(name,job,{mobile=false,central=false}={}){
@@ -57,23 +61,21 @@ async function person(name,job,{mobile=false,central=false}={}){
 }
 
 async function pickLouyang(page){
+  // Open the captain's real menu without walking three clients to the NPC.
+  await page.evaluate(()=>window.__qpTest.lobby().npcs.find(npc=>npc.id==="captain").onTalk());
+  await page.locator('[data-captain-action="quick"]').click({timeout:15000});
   await page.locator("#stages:not(.hidden)").waitFor();
   const index=await page.evaluate(()=>window.__qpTest.stageIndex("louyang"));
   const card=page.locator(`#stg-list .stg-card[data-i="${index}"]`);
   await card.click();
   assert.match(await card.locator(".stg-lv").textContent(),/30\+$/);
   assert.match(await page.locator("#stg-detail .stg-banner-lv").textContent(),/30\+$/);
-  assert.equal(await page.locator("#stg-detail .stg-req").count(),0);
-  await page.locator("#stg-go").click();
-  // Quick party asks only for the map: no difficulty dialog follows.
+  assert.match(await page.locator("#stg-detail .stg-req").textContent(),/\b300\b/);
 }
 async function quick(value){
-  // Captain walking is covered separately; open the real menu directly so
-  // rendering three clients cannot delay the unrelated reward checks.
-  await value.page.evaluate(()=>window.__qpTest.lobby().npcs.find(npc=>npc.id==="captain").onTalk());
-  await value.page.locator('[data-captain-action="quick"]').waitFor({timeout:15000});
-  await value.page.locator('[data-captain-action="quick"]').click();
   await pickLouyang(value.page);
+  assert.ok(await value.page.locator("#stg-go").isEnabled(),"GS 300 can enter at level 1");
+  await value.page.locator("#stg-go").click();
   await value.page.locator("#town-quick-party:not([hidden])").waitFor();
 }
 const rareState=value=>value.page.evaluate(()=>{const w=window.__qpTest.world();return{rare:w.rareId??null,inScript:w.script.bosses.some(b=>b.id==="dark_snake_lord"),sheet:window.__qpTest.sheet("dark_snake_lord"),host:!!w.coop?.isHost,snake:w.enemies.some(e=>!e.dead&&e.def.id==="dark_snake_lord"),stage:w.stageId};});
@@ -84,6 +86,12 @@ try{
   const people=[await person("蛇王測試甲","swordsman"),await person("蛇王測試乙","mage"),await person("蛇王測試丙","acolyte")];
   for(const value of people)await value.page.evaluate(async()=>{const m=await import(new URL("build/soul_linker-JI7_ZzFw.js",location.href).href);m.c5.louyang.rare.chance=0;});
   for(const value of people)await value.page.evaluate(()=>window.__qpTest.giveIncense(3));
+  const first=people[0].page;
+  await first.evaluate(()=>window.__qpTest.gs=299);
+  await pickLouyang(first);
+  assert.ok(await first.locator("#stg-go").isDisabled(),"GS 299 cannot queue for the festival");
+  await first.locator("#stg-close").click();
+  await first.evaluate(()=>window.__qpTest.gs=300);
   for(const value of people)await quick(value);
   for(const value of people)await value.page.waitForFunction(()=>!!window.__qpTest.world()?.standaloneParty&&window.__qpTest.world().coop?.started,null,{timeout:90000});
   const states=await Promise.all(people.map(rareState));console.log("after start",JSON.stringify(states));
