@@ -110,7 +110,7 @@ test("Maya's phases follow her HP: eggs from 66%, fury from 33%", () => {
     assert.ok(distance >= MAYA_EGGS.spread[0] && distance <= MAYA_EGGS.spread[1], distance);
   }
   // Skills and phases are wired into the boss tables.
-  assert.match(main, /const Ec=\{maya:\[K\("Mandíbulas de la reina"/);
+  assert.match(main, /const Ec=\{\s*maya:\[K\("Mandíbulas de la reina"/);
   assert.match(main, /antQueenFrom\(2,K\("Puesta de huevos"/);
   assert.match(main, /antQueenFrom\(3,K\("Carga de la reina",9,700,Qa\(640,120,1e3,2\.4,"dust",\{acidTrail:\{secs:3,mult:1\.2\}\}\)\)\)/);
   assert.match(main, /QF=\{maya:\[\{at:MAYA_PHASES\.eggs,name:"Época de puesta"/);
