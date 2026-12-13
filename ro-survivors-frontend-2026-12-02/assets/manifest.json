@@ -13459,7 +13459,7 @@
       "name": "Ghoul Card",
       "image": "cards/4110.png",
       "description": [
-        "Armor +1. Recover 10 HP per second.",
+        "Armor +1. Recover 5 HP per second.",
         "_______________________",
         "Type: Card",
         "Compound on: Headgear",

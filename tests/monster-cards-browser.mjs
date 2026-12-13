@@ -24,6 +24,60 @@ const stages = {
   },
 };
 
+export async function verifyCardScores(page) {
+  const result = await page.evaluate(() => {
+    const t = window.__roTest;
+    const cards = Object.values(t.Zt).filter(card => card.bonuses.length);
+    const jobs = [...t.Wt, ...t.za].map(job => job.id);
+    for (const job of jobs) for (const card of cards) {
+      const score = t.cardScore(card.id, job);
+      if (!Number.isInteger(score) || score <= 0 || score !== t.cardScore(card, job))
+        throw Error(`Invalid score for ${card.id} on ${job}: ${score}`);
+    }
+    // Compare the inventory score with what the same card adds to a worn item.
+    function equipped(job, itemId, slot, id, vit = 1) {
+      const item = { ...t.Lh(itemId, 1), quality: 4, tier: 3, refine: 0, affixes: [] };
+      const c = { ...t.OI(job), job, inventory: [item], equipped: { [slot]: item.uid } };
+      c.stats.vit = vit;
+      const base = t.gearScore(c), regen = t.equippedStats(c).regen;
+      item.cards[0] = id;
+      return { base, total: t.gearScore(c), score: t.cardScore(id, job),
+        regen: t.equippedStats(c).regen - regen };
+    }
+    const fakeRegen = value => ({ apply(stats) { stats.regen += value; } });
+    const split = t.cardScore({ bonuses: [fakeRegen(4), fakeRegen(6)] }, "knight");
+    return {
+      cards: cards.length, jobs: jobs.length, split,
+      ghoul: [1, 80].map(vit => equipped("knight", 2255, "head_top", 4110, vit)),
+      meteor: equipped("knight", 2404, "shoes", 4168),
+      bleed: [1, 80].map(vit => equipped("knight", 2303, "armor", 4301, vit)),
+      abyss: equipped("knight", 1105, "weapon", 4140),
+      bow: equipped("hunter", 1708, "weapon", 4117),
+      str: ["knight", "hunter", "wizard"].map(job => t.cardScore(4079, job)),
+      zombie: t.cardScore(4038, "knight"), jewel: t.jewelScore("b.regen.3", "knight"),
+    };
+  });
+  assert.ok(result.cards > 100 && result.jobs > 20);
+  for (const row of result.ghoul) {
+    assert.equal(row.score, 17);
+    assert.equal(row.total - row.base, row.score);
+    assert.equal(row.regen, 5);
+  }
+  assert.equal(result.split, 14);
+  assert.equal(result.meteor.score, 35);
+  assert.equal(result.meteor.total - result.meteor.base, result.meteor.score);
+  for (const row of result.bleed) {
+    assert.equal(row.score, 16);
+    assert.equal(row.total - row.base, row.score);
+  }
+  assert.equal(result.zombie, 7);
+  assert.equal(result.jewel, 12);
+  assert.equal(result.abyss.total - result.abyss.base, result.abyss.score);
+  assert.ok(Math.abs(result.bow.total - result.bow.base - 1.6 * result.bow.score) < 1);
+  assert.deepEqual(result.str, [9, 3, 1]);
+  return result;
+}
+
 export async function verifyMonsterCards(page, stage) {
   const fixture = stages[stage];
   const result = await page.evaluate(async ({ stage, slots, names }) => {
@@ -208,7 +262,7 @@ export async function verifyMonsterCards(page, stage) {
       assert.deepEqual(result.taken, [[100, 5], [100, 0], [100, 0], [90, 0]]);
     } else {
       assert.deepEqual(result.gemCounts, [1]);
-      assert.ok(Math.abs(result.regen - 10) < .00001);
+      assert.ok(Math.abs(result.regen - 5) < .00001);
       for (const dps of result.dot) assert.ok(Math.abs(dps - 120) < .00001);
       assert.deepEqual(result.damage, [100, 125, 125, 100]);
       assert.deepEqual(result.taken, [[100, 0], [70, 0], [100, 0], [100, 0]]);

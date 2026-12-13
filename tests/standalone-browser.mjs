@@ -9,7 +9,7 @@ import { verifyTalentGates } from "./talent-gates-browser.mjs";
 import { verifyFalcon } from "./falcon-browser.mjs";
 import { verifyMount } from "./mount-browser.mjs";
 import { verifyInventoryEquip } from "./inventory-equip-browser.mjs";
-import { verifyMonsterCards } from "./monster-cards-browser.mjs";
+import { verifyCardScores, verifyMonsterCards } from "./monster-cards-browser.mjs";
 import { verifyPyramid } from "./pyramid-browser.mjs";
 import { verifyPyramidGameplay } from "./pyramid-gameplay-browser.mjs";
 import { verifyPyramidEdges } from "./pyramid-edge-browser.mjs";
@@ -62,6 +62,7 @@ window.__roTest={camera:ut,movementScale:pm,skillDeityMinimum:Hu.level,
  extended:()=>Wt.filter(j=>j.tier==='extended').map(j=>({id:j.id,skills:Object.values(we).filter(s=>s.job===j.id&&s.create).map(s=>s.id)})),
  stage:id=>pt[id],classDef:_e,We,Ym,Xe,eb,gearDrops:qi,translate:d,getSpecialHitUntil:enemy=>B2.get(enemy)??0,
  cardName:jt,cardImage:Ca,socketCard:vb,settings:Be,
+ cardScore:Wl,gearScore:hl,jewelScore:nI,equippedStats:K5,
  setMode(fn){const previous=isStandaloneGame;isStandaloneGame=fn;return previous;}
 };`;
 
@@ -686,6 +687,7 @@ try {
   assert.equal(report.persisted.cloth,0); // Combat fixtures never auto-apply a claimed dye.
   assert.deepEqual(report.persisted.pet,{intimacy:910,at:1,name:'Existing snake pet'});
   assert.ok(report.persisted.dyes.includes('Shadow'));
+  report.cardScores = await verifyCardScores(page);
   report.inventoryEquip = await verifyInventoryEquip(page);
   // This fixture adds cards and socketed gear to the shared stash. Run it last.
   for (const stage of ["labyrinth", "orc_village", "glast_heim"]) {
