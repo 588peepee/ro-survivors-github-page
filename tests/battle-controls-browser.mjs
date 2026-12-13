@@ -75,15 +75,16 @@ try {
   assert.equal(await page.evaluate(() => window.__battleTest.speed()), 1);
 
   async function checkSpeed(expected) {
-    // Measure the simulation, including its fixed-step limit, at 60, 30 and 15 fps.
-    const frame = await page.evaluate(() => {
+    // A 12 fps frame used to cap both accelerated modes at normal speed.
+    const rates = [60, 30, 15, 12];
+    const frame = await page.evaluate(rates => {
       const t = window.__battleTest;
       return { speed: t.speed(), difficulty: t.world().difficulty.pace,
-        elapsed: [60, 30, 15].map(fps => t.frame(1000 / fps)) };
-    });
+        elapsed: rates.map(fps => t.frame(1000 / fps)) };
+    }, rates);
     assert.equal(frame.speed, expected);
     assert.equal(frame.difficulty, expected);
-    for (const [index, fps] of [60, 30, 15].entries()) {
+    for (const [index, fps] of rates.entries()) {
       assert.ok(Math.abs(frame.elapsed[index] - expected / fps) < 1e-8, JSON.stringify({fps, ...frame}));
     }
     assert.equal(await control("speed").locator(".battle-control-label").textContent(), `${expected}×`);

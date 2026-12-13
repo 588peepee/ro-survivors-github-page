@@ -1803,7 +1803,8 @@ advancedWard:{color:0xffeab0,text:value=>glastText(`-${ca(value)} damage taken`,
 advance(seconds, pace = 1) {
   // Bound real time after a stall before applying expedition speed. At 15 fps
   // each frame needs four fixed steps at 1×, eight at 2× and twelve at 3×.
-  this.stepAcc += Math.min(seconds, Co.STEP * 5) * pace;
+  const frameLimit = pace > 1 ? .1 : Co.STEP * 5;
+  this.stepAcc += Math.min(seconds, frameLimit) * pace;
   while (this.stepAcc >= Co.STEP * .999) {
     this.stepAcc -= Co.STEP;
     this.tick(Co.STEP);

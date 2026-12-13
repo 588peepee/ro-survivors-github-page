@@ -28,6 +28,15 @@ Be.fpsCap=true;Be.fpsLimit=20;
 const score=hl;
 hl=c=>c.id===window.fixtureId?window.fixtureGS:score(c);
 window.expedition={
+  // Run one long frame after the party countdown, including the real tick budget.
+  slowFrame(){
+    const ticker=Es.ticker, before=W.time, limit=ticker.maxFPS;
+    try {
+      ticker.maxFPS=0;
+      ticker.update(ticker.lastTime+1000/12);
+      return W.time-before;
+    } finally { ticker.maxFPS=limit; }
+  },
   world:()=>W, rate:bossAttackRate, index:id=>We.findIndex(s=>s.id===id),
   saved:()=>st(window.fixtureId),
   allowed:stage=>!canStartStandaloneParty(window.fixtureId,{stage,diff:{...An}}),
@@ -145,6 +154,11 @@ async function expedition(players,stage,map,mvp){
       return [w.map.name,!!w.glastStory,!!w.isStory,w.charExp.jobCap,w.t3Boss,w.difficulty.pace];
     });
     assert.deepEqual(result,[map,false,false,100,true,pace]);
+    assert.equal(await p.locator("#speed-btn").isVisible(),true);
+    assert.equal(await p.locator("#speed-label").textContent(),"x"+pace);
+    assert.equal(await p.locator('[data-battle-control="speed"]').count(),0);
+    const elapsed=await p.evaluate(()=>window.expedition.slowFrame());
+    assert.ok(Math.abs(elapsed-pace/12)<1e-6,JSON.stringify({stage,pace,elapsed}));
   }
   const [host,mate]=await leader.evaluate(()=>window.expedition.world().coop.isHost)?players:[...players].reverse();
   console.log(stage,"both clients entered",map);
