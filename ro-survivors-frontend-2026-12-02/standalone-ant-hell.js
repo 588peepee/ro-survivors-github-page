@@ -79,7 +79,7 @@ export const ANT_NEST_WORLD_WAVES = Object.freeze([
 ].map(wave => Object.freeze({ ...wave, pool: Object.freeze(wave.pool) })));
 export const ANT_NEST_WORLD_LAYOUT = Object.freeze({
   start: Object.freeze([150, 136]), mvpAt: Object.freeze([162, 135]), bosses: Object.freeze([{ t: 30, id: "maya" }]),
-  waves: ANT_NEST_WORLD_WAVES, mobHp: .35, fullStart: true, keepWaves: true, eliteEvery: 15,
+  waves: ANT_NEST_WORLD_WAVES, mobHp: .35, fullStart: true, keepWaves: true, eliteEvery: 15, worldRun: true,
 });
 
 // The queen's phases, by the share of HP she has left. In the world boss they
