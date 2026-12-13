@@ -5,13 +5,13 @@ import { mkdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
-// Run the same two attacks against a stationary, adjacent player before and
-// after half HP. Measure actual hit events, not just the AI countdown.
+// Keep the target in range of Phantom Slash and measure two real hits in
+// each speed state. Only the initial AI choices are constrained.
 async function measureFury(page) {
   return page.evaluate(async () => {
     const t = window.geffenTest;
     const runs=[];
-    for (const enrage of [false,true]) {
+    for (const enrage of [false,true]) for (const frenzy of [false,true]) {
       t.cl();
       const w = await t.enter(undefined,0);
       w.time=540;
@@ -26,8 +26,9 @@ async function measureFury(page) {
         w.time=boss.furyUntil;
         w.updateFxList(600);
       }
-      // Queue Twin Slash, then Phantom Slash. The blink stays on cooldown.
-      const initial=w.time, hits=[], casts=[], animations=[];
+      const skills=brain.skills.map(skill=>t.d(skill.name));
+      const base=[boss.damage,boss.speedMult];
+      const initial=w.time, hits=[], casts=[], animations=[], melee=[], swings=[];
       const stamp=()=>Math.round((w.time-initial)*1000);
       const cast=brain.cast.bind(brain), change=boss.setState.bind(boss);
       brain.cast=(game,index,target)=>{
@@ -36,17 +37,41 @@ async function measureFury(page) {
       };
       boss.setState=state=>{
         change(state);
-        if(state==="attack") animations.push(Math.round(boss.sprite.duration/boss.sprite.speed));
+        if(state==="attack") {
+          const ms = Math.round(boss.sprite.duration/boss.sprite.speed);
+          if (boss.basicStrike) swings.push({at:stamp(),ms});
+          else animations.push(ms);
+        }
       };
-      w.hurtPlayer=(_,source)=>{if(source===boss) hits.push(stamp());};
-      brain.ready=brain.skills.map(skill=>skill.name==="Espada gemela"?0:skill.name==="Tajo espectral" ? .1 : 90);
+      w.hurtPlayer=(amount,source,pure)=>{
+        if(source!==boss) return;
+        if (Math.abs(amount-boss.damage*.30)<1e-6) {
+          if (pure || boss.busyUntil>w.time || boss.furyUntil>w.time) throw Error("Invalid melee hit");
+          melee.push({at:stamp(),amount});
+        } else hits.push(stamp());
+      };
+      brain.ready=brain.skills.map(skill=>{
+        if (skill.name==="Furia" && frenzy) return 0;
+        if (skill.name==="Tajo espectral") return frenzy ? .1 : 0;
+        return 90;
+      });
       brain.gcd=0;
-      for(let i=0;i<270 && hits.length<3;i++) {
+      for(let i=0;i<450 && hits.length<2;i++) {
         w.state="playing";
         w.tick(1/60);
       }
       w.state="paused";
-      runs.push({enrage,casts,hits,animations});
+      if (boss.damage!==base[0] || boss.speedMult!==base[1]) throw Error("Frenzy changed damage or movement");
+      const badge=document.querySelector("#boss-bar .boss-frenzy");
+      const label=badge && !badge.hidden ? badge.textContent : "";
+      if (frenzy) {
+        if (brain.skills[1].can(w,boss)) throw Error("Frenzy was ready early");
+        w.time=boss.frenzyUntil;
+        w.updateEnemies(0,0);
+        if (!badge.hidden || brain.skills[1].can(w,boss)) throw Error("Wrong Frenzy expiration");
+        if (boss.attackDuration !== (enrage ? 225 : 450)) throw Error("Frenzy altered the underlying speed");
+      }
+      runs.push({enrage,frenzy,skills,casts,hits,animations,label,melee,swings,damage:base[0]});
     }
     return runs;
   });
@@ -83,7 +108,7 @@ try {
   await page.route("**/build/main-B5fPZH1M.js", route => route.fulfill({
     contentType: "text/javascript", body: source + `
       window.geffenTest = { We, EG, Ff, PARTY_STAGES, d, OI, II, io, st, Zi, An, cl, hide:()=>Gt.hide(),
-        world:()=>W, Ym, qi, Ae, YG, eq, wL, kn, H };
+        world:()=>W, Ym, qi, Xe, Ae, YG, eq, wL, kn, H, fxTextures:re.fxTextures };
     `,
   }));
   await page.goto(url, { waitUntil: "domcontentloaded" });
@@ -279,7 +304,7 @@ try {
   });
   assert.deepEqual(combat.monsters, ["deviruchi","ghoul","hunter_fly","marionette","nightmare","whisper"]);
   assert.deepEqual(combat.bosses, ["nightmare_lord","mighty_deviruchi","doppelganger"]);
-  assert.ok(combat.skills.includes("死靈十字斬"));
+  assert.deepEqual(combat.skills,["幽冥斬","狂怒","死靈瞬襲","死靈十字斬"]);
   assert.ok(Math.abs(combat.deadline - 720) < .1);
   const ending = await page.evaluate(() => {
     const w = window.geffenTest.world();
@@ -351,6 +376,44 @@ try {
   await page.waitForFunction(()=>[...window.geffenTest.world().world3d.furyBatches.values()].some(batch=>batch.count>0));
   await page.screenshot({path:"test-results/geffen-aura.png"});
   await page.evaluate(() => {
+    const t=window.geffenTest, game=t.world(), boss=game.bosses[0];
+    const frenzy=game.bossBrains.get(boss).skills.find(skill=>skill.name==="Furia");
+    const texture=t.fxTextures.get("tex_agi_up");
+    if (!texture) throw Error("Increase AGI texture not loaded");
+    const agility=()=>game.fx.filter(f=>f.view.children[0]?.texture===texture);
+    const play=t.H.play;
+    let sounds=0;
+    t.H.play=function(id,...args) {
+      if (id==="ef_incagility") sounds++;
+      return play.call(this,id,...args);
+    };
+    try {
+      frenzy.run(game,boss);
+      frenzy.run(game,boss);
+      const [fx]=agility();
+      if (sounds!==1 || agility().length!==1 || !fx.upright) throw Error("Frenzy must play Increase AGI once");
+      boss.x+=24;
+      boss.updateView(300,game.time+.3);
+      game.time+=.3;
+      game.updateFxList(300);
+      if (fx.anchor.x!==boss.x || fx.anchor.y!==boss.y || !boss.furyWisps || !boss.sprite.furyGlow)
+        throw Error("Increase AGI must follow the boss alongside the red aura");
+      game.renderWorld();
+    } finally { t.H.play=play; }
+  });
+  await page.screenshot({path:"test-results/geffen-frenzy.png"});
+  await page.evaluate(() => {
+    const t=window.geffenTest, game=t.world();
+    game.time+=.7;
+    game.updateFxList(700);
+    if (game.fx.some(f=>f.view.children[0]?.texture===t.fxTextures.get("tex_agi_up")))
+      throw Error("Increase AGI outlived the original effect");
+    game.passiveFx("increase_agi");
+    const playerFx=game.fx.find(f=>f.view.children[0]?.texture===t.fxTextures.get("tex_agi_up"));
+    if (playerFx?.anchor.x!==game.player.x || playerFx.anchor.y!==game.player.y)
+      throw Error("Normal Increase AGI must still target the player");
+  });
+  await page.evaluate(() => {
     const next=window.geffenTest.world(), boss=next.bosses[0];
     const wisps=boss.furyWisps;
     const oldX=boss.x;
@@ -368,20 +431,76 @@ try {
     boss.updateView(16,next.time);
     if (boss.furyWisps || boss.sprite.furyGlow || !wisps.destroyed) throw Error("Aura remained after death");
   });
-  const [normal, enraged] = await measureFury(page);
+  const meleeChecks = await page.evaluate(async () => {
+    const t = window.geffenTest;
+    t.cl();
+    const game = await t.enter(undefined,0);
+    game.time=540;
+    game.nextBoss=2;
+    game.spawn(.05);
+    game.spawnHold=true;
+    game.god=false;
+    game.pickShieldUntil=0;
+    const boss=game.bosses[0], brain=game.bossBrains.get(boss);
+    const {x,y}=game.player;
+    brain.ready.fill(90);
+    Object.assign(game.stats,{armor:0, def:0, damageReduction:0, flee:0});
+    const step=frames=>{
+      for(let i=0;i<frames;i++) {
+        game.time+=1/60;
+        game.updateEnemies(1/60,1000/60);
+      }
+    };
+    const hit=(distance,action)=>{
+      Object.assign(boss,{x:x+distance,y,attackCd:0,losAt:0});
+      boss.setState("move");
+      const hp=game.hp=game.stats.maxHp;
+      step(1);
+      if(!boss.basicStrike) throw Error("No melee wind-up at "+distance);
+      if(game.hp!==hp) throw Error("Instant contact damage");
+      action?.();
+      step(13);
+      game.player.x=x;
+      return hp-game.hp;
+    };
+    const damage=hit(70);
+    game.stats.flee=1;
+    const dodge=hit(55);
+    game.stats.flee=0;
+    const escaped=hit(55,()=>{game.player.x=x-120});
+    const cast=hit(55,()=>{brain.gcd=0;brain.ready[0]=0});
+    game.state="paused";
+    return {damage,expected:Math.round(boss.damage*.30),dodge,escaped,cast,
+      optedIn:Object.values(t.Xe).filter(e=>e.bossMelee).map(e=>e.id)};
+  });
+  assert.ok(meleeChecks.damage>0);
+  assert.deepEqual(meleeChecks,{damage:meleeChecks.expected,expected:meleeChecks.expected,dodge:0,escaped:0,cast:0,optedIn:["doppelganger"]});
+  const rates = await measureFury(page);
   const near = (actual, expected) => assert.ok(Math.abs(actual - expected) <= 20,
     `Expected ${expected} ms within one game tick, observed ${actual} ms`);
-  for (const [run, rate] of [[normal,1],[enraged,2]]) {
-    assert.deepEqual(run.casts.map(c=>c.name),["Espada gemela","Tajo espectral"]);
-    assert.equal(run.hits.length,3);
-    near(run.hits[0]-run.casts[0].at,1000/rate);
-    near(run.hits[1]-run.hits[0],1100/rate);
-    near(run.casts[1].at-run.casts[0].at,2300/rate);
-    near(run.hits[2]-run.casts[1].at,1050/rate);
-    assert.deepEqual(run.animations,Array(3).fill(450/rate));
+  for (const run of rates) {
+    const rate=(run.enrage ? 2 : 1)*(run.frenzy ? 2 : 1);
+    assert.deepEqual(run.skills,["幽冥斬","狂怒","死靈瞬襲"]);
+    assert.equal(run.label,run.frenzy ? "狂怒 ×"+rate : "");
+    assert.deepEqual(run.casts.map(c=>c.name),[...run.frenzy?["Furia"]:[],"Tajo espectral","Tajo espectral"]);
+    const slashes=run.casts.slice(-2);
+    assert.equal(run.hits.length,2);
+    for (const [i,hit] of run.hits.entries()) near(hit-slashes[i].at,1050/rate);
+    near(run.hits[1]-run.hits[0],5000/rate);
+    for (const ms of run.animations) near(ms,450/rate);
+    assert.equal(run.animations.length,2);
+    const gap = run.melee.filter(h=>h.at>run.hits[0] && h.at<slashes[1].at);
+    assert.ok(gap.length >= 2, "no melee in skill gap: "+JSON.stringify(run));
+    near(gap[1].at-gap[0].at,1400/rate);
+    for (const hit of run.melee) {
+      assert.equal(hit.amount,run.damage*.30);
+      const swing=run.swings.filter(s=>s.at<hit.at).at(-1);
+      near(swing.ms,450/rate);
+      near(hit.at-swing.at,135/rate);
+    }
   }
   assert.deepEqual(errors, []);
-  console.log(JSON.stringify({setup,start,combat,ending,normal,enraged}, null, 2));
+  console.log(JSON.stringify({setup,start,combat,ending,meleeChecks,rates}, null, 2));
 } finally {
   await browser?.close();
   server.kill();
