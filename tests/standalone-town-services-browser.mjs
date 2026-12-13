@@ -16,11 +16,10 @@ const url=await new Promise((resolve,reject)=>{let output='';const timer=setTime
 const main=await readFile(new URL('../ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js',import.meta.url),'utf8');
 const town=JSON.parse(await readFile(new URL('../ro-survivors-frontend-2026-12-02/standalone-town-config.json',import.meta.url),'utf8'));town.room+='-services-'+crypto.randomUUID().slice(0,8);town.chatRelay.enabled=false;
 const hook=`
-const servicesOriginalGearscore=hl;hl=character=>character.id===window.__servicesCharacter?100000:servicesOriginalGearscore(character);
 window.__servicesTest={lobby:()=>ce,world:()=>W,
   freeze(){W.god=true;W.spawn=()=>{};for(const weapon of W.weapons)weapon.timer=99999;},
   end(win){if(W.story){W.story.destroy();W.story=null;}W.events.onGameOver(win);},
-  make(name){const c={...OI('swordsman'),id:crypto.randomUUID(),name,slot:0,job:'swordsman',look:{gender:'m',hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:1,jobLevel:1};io(c);window.__servicesCharacter=c.id;window.dispatchEvent(new Event('ro-local-save-imported'));},
+  make(name){const c={...OI('swordsman'),id:crypto.randomUUID(),name,slot:0,job:'swordsman',look:{gender:'m',hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:1,jobLevel:1};io(c);window.dispatchEvent(new Event('ro-local-save-imported'));},
   // Stand a few cells from the NPC, on the plaza side, so its name is on screen.
   // The plaza centre: on the gate path, level with the outer stylist/jeweler pair.
   // Stand at an arrival point: fx, fy from -0.5 to 0.5 across the arrival spread.
