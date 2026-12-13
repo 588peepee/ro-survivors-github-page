@@ -6353,8 +6353,7 @@ function chooseStandalonePartyTrip(characterId, done, cancel) {
     Hg(current, stage, propose);
   }, { party: true, only: standalonePartyStages, canSkip: () => false, onSkip: () => {}, onClose: cancel });
 }
-// Quick party asks only for the map: it always runs Normal mode with the
-// default settings at 1x speed, so everyone who picks that map can match.
+// Quick party asks only for the map. quickPartyTrip fixes difficulty and speed.
 function chooseStandaloneQuickTrip(characterId, done, cancel) {
   const character = st(characterId);
   if (!character) return cancel();
