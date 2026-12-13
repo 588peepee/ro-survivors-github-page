@@ -245,6 +245,7 @@ export async function openParty({serverUrl,profile,code=null,trip=PARTY_DEFAULT_
   return Object.freeze({
     get room(){return room;},get me(){return credentials.mid;},get online(){return online();},get closed(){return closed;},
     get supportsQuick(){return quickSupport;},
+    persistSession(){storage=sessionStore();remember();},
     queuePvp(teamSize){if(!quickSupport){onError("quick_unsupported");return false;}return online()&&raw({t:"pvpQueue",teamSize});},
     cancelQuick:()=>raw({t:"pvpQueueCancel"}),
     setProfile:value=>raw({t:"profile",profile:value}),

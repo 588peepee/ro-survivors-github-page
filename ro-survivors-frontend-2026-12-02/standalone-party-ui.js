@@ -2,6 +2,7 @@ import {PVP_TRIP,pvpRoomLimit,pvpFormat,pvpRules,pvpRulesName,pvpCharacterBattle
 import {openParty, partyErrorText, partyServerURL, savedParty, waitingPartyBattle, subscribeBattleCount} from "./standalone-party-client.js";
 import {PARTY_DEFAULT_TRIP, PARTY_LIMIT} from "./standalone-party-protocol.js";
 import {consumePartyInvitation,partyInvitationURL} from "./standalone-party-invite.js";
+import {PVP_CHALLENGE_PENDING} from "./standalone-town-pvp-protocol.js";
 
 const escape = value => String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 
@@ -24,6 +25,8 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
   if(config?.enabled!==true){resume?.close();return null;}
   try{partyServerURL(config.serverUrl);}catch{resume?.close();return null;}
   let quickAck=null,quickAbort=null,quickPending=false;
+  let challengeLocked=false,stagedChallenge=null,challengeGeneration=0;
+  const pendingStorage={getItem:()=>globalThis.sessionStorage?.getItem(PVP_CHALLENGE_PENDING)??null,setItem:(_,value)=>globalThis.sessionStorage?.setItem(PVP_CHALLENGE_PENDING,value),removeItem:()=>globalThis.sessionStorage?.removeItem(PVP_CHALLENGE_PENDING)};
   let pvpEditor=null,selectedPvpRules=PVP_FAIR_UI_ENABLED?"fair":"character";
   let client=null,room=null,opened=false,destroyed=false,starting=false,busy=false,code="",error="",connection="connecting",invited=false,notice="",more=false,focusMore=false,confirming=false;
   const button=document.createElement("button");button.id="town-party";button.type="button";button.className="ro-btn";button.textContent="組隊";
@@ -38,7 +41,7 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
   const queueRules=()=>room?.quickQueue?"character":pvpRules(room);
   function syncQuickButton(){
     quickButton.textContent=room?.quickQueue?"配對中":"快速對戰";
-    quickButton.disabled=busy||starting||destroyed||!!room&&(room.phase!=="lobby"||!room.quickQueue&&(room.members.length>2||room.leader!==client?.me));
+    quickButton.disabled=challengeLocked||busy||starting||destroyed||!!room&&(room.phase!=="lobby"||!room.quickQueue&&(room.members.length>2||room.leader!==client?.me));
     quickButton.title=room?.members.length>2?"2v2 最多兩人組隊排隊":room&&!room.quickQueue&&room.leader!==client?.me?"由隊長加入快速對戰":"";
   }
   function autoReadyQuick(){
@@ -55,7 +58,7 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
     closeDialog();
   }
   function chooseQuickPvp(){
-    if(destroyed||starting||busy)return;
+    if(destroyed||starting||busy||challengeLocked)return;
     if(room?.quickQueue){opened=true;render();return;}
     if(room&&(room.phase!=="lobby"||room.leader!==client?.me))return;
     opened=false;
@@ -75,7 +78,7 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
   const placeActions=()=>{if(heading)actions.style.setProperty("--town-heading-bottom",`${Math.ceil(heading.getBoundingClientRect().bottom)}px`);};
   const headingObserver=heading&&typeof ResizeObserver==="function"?new ResizeObserver(placeActions):null;
   headingObserver?.observe(heading);window.addEventListener("resize",placeActions);placeActions();
-  button.onclick=()=>{opened=true;render();};
+  button.onclick=()=>{if(!challengeLocked){opened=true;render();}};
   const closeDialog=()=>{opened=false;hideDialog();};
   // Room updates can arrive while the leader is still waiting for a trip change.
   // Keep the last server room authoritative, and show the proposal separately.
@@ -87,7 +90,7 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
     notice=message;
   }
   function propose(trip,confirmed){
-    if(proposal||!client||!room||room.phase!=="lobby"||room.leader!==client.me||connection!=="online"||busy||starting||destroyed)return false;
+    if(challengeLocked||proposal||!client||!room||room.phase!=="lobby"||room.leader!==client.me||connection!=="online"||busy||starting||destroyed)return false;
     if(!client.setTrip(trip))return false;
     error="";
     notice="正在向伺服器確認地圖與難度…";
@@ -101,10 +104,10 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
   }
   // Notifies the south-gate party window; battle uses its own teammate frame.
   const readyBlocked=()=>{
-    if(proposal||!client||!room||room.phase!=="lobby"||connection!=="online"||busy||starting||destroyed)return true;
+    if(challengeLocked||proposal||!client||!room||room.phase!=="lobby"||connection!=="online"||busy||starting||destroyed)return true;
     try{return !!canStart(queueTrip(),queueMode(),queueRules());}catch{return true;}
   };
-  const changed=()=>{try{onChange({room:destroyed||starting?null:room,me:client?.me??null,connection,canReady:!readyBlocked(),proposedTrip:proposal?.trip??null});}catch{}};
+  const changed=()=>{try{onChange({room:destroyed||starting?null:room,me:client?.me??null,connection,canReady:!readyBlocked(),proposedTrip:proposal?.trip??null,challenging:challengeLocked});}catch{}};
   // Shared by the dialog's 準備 button and the south-gate party window.
   function toggleReady(){
     if(readyBlocked()||interactionBlocked())return false;
@@ -134,7 +137,8 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
   }else{
     resume?.close();
     let saved=null;try{saved=savedParty(config.serverUrl,profile()?.name);}catch{}
-    if(saved)void restore(saved);
+    let pending=null;try{pending=savedParty(config.serverUrl,profile()?.name,pendingStorage);}catch{}
+    if(pending)void recoverChallenge(pending,saved);else if(saved)void restore(saved);
   }
   // A page reload drops the connection but not the party slot: reconnect to it
   // with the saved token, keeping the same slot and role. If the slot is gone,
@@ -158,7 +162,7 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
     render();
   }
   async function enter(join,trip=PARTY_DEFAULT_TRIP,mode="coop",teamSize=2,quick=false){
-    if(busy||client||destroyed)return false;
+    if(busy||client||destroyed||challengeLocked)return false;
     busy=true;quickPending=quick;quickAbort=quick?new AbortController():null;const request=quickAbort,timer=quick?setTimeout(()=>request.abort(),25000):null;error="";notice="";syncQuickButton();render();
     try{
       const next=await openParty({serverUrl:config.serverUrl,profile:profile(mode,selectedPvpRules),code:join?code:null,trip,mode,teamSize,pvpRules:selectedPvpRules,quick,requestSignal:request?.signal,...Object.fromEntries(Object.entries(handlers).map(([key,fn])=>[key,(...args)=>{if(!request?.signal.aborted)fn(...args);}]))});
@@ -167,7 +171,57 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
     }catch(reason){if(!request?.signal.aborted)showFailure(reason.message);return false;}
     finally{clearTimeout(timer);busy=false;quickPending=false;quickAbort=null;syncQuickButton();render();}
   }
+  // A refresh during preparation keeps the original team. Once the existing
+  // server has started the match, recover that assigned PvP seat instead.
+  async function recoverChallenge(pending,previous){
+    busy=true;let next=null,finished=false,observed=null;
+    const fallback=()=>{if(finished)return;finished=true;next?.close();pendingStorage.removeItem();busy=false;if(previous)void restore(previous);else render();};
+    const receive=value=>{
+      if(finished)return;
+      if(destroyed){fallback();return;}
+      if(!value||value.phase!=="running"){fallback();return;}
+      observed=value;if(!next)return;
+      finished=true;busy=false;next.persistSession();pendingStorage.removeItem();client=next;room=value;next.rebind(handlers);handlers.onStart(value);
+    };
+    try{
+      next=await openParty({serverUrl:config.serverUrl,profile:profile("pvp","character"),saved:pending,storage:pendingStorage,onRoom:receive,onStart:receive,onError:fallback});
+      if(finished)next.close();else if(observed)receive(observed);
+    }catch{fallback();}
+  }
   const tripName=trip=>{try{return stageName?.(trip.stage)||"遠征地圖";}catch{return "遠征地圖";}};
+  async function stageChallenge({code=null,teamSize,onRoom=()=>{},onStart=()=>{},onError=()=>{}}){
+    if(!challengeLocked||busy||starting||destroyed||stagedChallenge&&!stagedChallenge.closed)throw Error("challenge unavailable");
+    const blocked=canStart(PVP_TRIP,"pvp","character");if(blocked)throw Error(blocked);
+    const generation=challengeGeneration;
+    const stageStorage={getItem:pendingStorage.getItem,setItem:(key,value)=>{if(generation===challengeGeneration)pendingStorage.setItem(key,value);},removeItem:()=>{if(generation===challengeGeneration)pendingStorage.removeItem();}};
+    let candidate=null,started=null;
+    let discarded=false,discardTimer=null;
+    const discard=()=>{
+      if(discarded)return;discarded=true;
+      const leave=()=>{clearTimeout(discardTimer);candidate?.close();};
+      if(!candidate||candidate.online||candidate.closed){leave();return;}
+      // Closing a connecting socket cannot release its HTTP-reserved seat.
+      // Finish the existing hello, then leave without ever readying that seat.
+      candidate.rebind({onStatus:status=>{if(status==="online"||status==="error")leave();},onRoom:()=>{if(candidate.online)leave();},onError:leave});
+      if(!candidate.closed)discardTimer=setTimeout(leave,10000);
+    };
+    const adopt=value=>{
+      if(!candidate){started=value;return;}
+      if(destroyed||discarded||candidate.closed||generation!==challengeGeneration){discard();return;}
+      onStart(value);
+      candidate.persistSession();
+      pendingStorage.removeItem();
+      const old=client;client=candidate;room=value;stagedChallenge=null;challengeLocked=false;challengeGeneration++;
+      old?.close();client.rebind(handlers);handlers.onStart(value);
+    };
+    candidate=await openParty({serverUrl:config.serverUrl,profile:profile("pvp","character"),mode:"pvp",pvpRules:"character",teamSize,code,storage:stageStorage,
+      onRoom,onStatus:()=>onRoom(),onStart:adopt,onError});
+    if(destroyed||generation!==challengeGeneration||!challengeLocked&&!started){discard();return null;}
+    const seat={get room(){return candidate.room;},get me(){return candidate.me;},get online(){return !discarded&&candidate.online;},get closed(){return discarded||candidate.closed;},ready:value=>!discarded&&candidate.ready(value),start:()=>!discarded&&candidate.start(),close:discard};
+    stagedChallenge=seat;
+    if(started)adopt(started);
+    return seat;
+  }
   function tripSummary(trip){
     let html=null;try{html=describeTrip?.(trip);}catch{}
     return html||`<strong>${escape(tripName(trip))}</strong>`;
@@ -292,7 +346,7 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
     options?.querySelector(".spacer")?.remove();
     for(const [index,node]of [...(options?.querySelectorAll("button")??[])].entries()){
       const spec=buttons[index],kind=spec.row??"sub";
-      node.dataset.partyAction=spec.key;node.disabled=busy&&!["build","quick-cancel"].includes(spec.key)||spec.disabled===true;
+      node.dataset.partyAction=spec.key;node.disabled=challengeLocked&&spec.key!=="close"||busy&&!["build","quick-cancel"].includes(spec.key)||spec.disabled===true;
       node.classList.add("party-action");node.classList.toggle("party-primary",spec.primary===true);
       if(!rows.has(kind)){const row=document.createElement("div");row.className=`party-row party-row-${kind}`;rows.set(kind,row);}
       rows.get(kind).appendChild(node);
@@ -307,15 +361,18 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
   return Object.freeze({
     get room(){return room;},
     get working(){return busy||starting||destroyed;},
-    get busy(){return busy||starting||destroyed||!!room?.quickQueue||interactionBlocked();},
-    open(){if(destroyed)return;opened=true;render();},
+    get busy(){return challengeLocked||busy||starting||destroyed||!!room?.quickQueue||interactionBlocked();},
+    challengeState:()=>({room,me:client?.me??null,blocked:busy||starting||destroyed||!!proposal||!!room?.quickQueue||!!client&&connection!=="online"||!challengeLocked&&interactionBlocked()}),
+    lockChallenge(value){if(!value){stagedChallenge?.close();stagedChallenge=null;pendingStorage.removeItem();}challengeGeneration++;challengeLocked=!!value;if(value&&opened){opened=false;hideDialog();}button.disabled=challengeLocked;syncQuickButton();changed();render();},
+    stageChallenge,
+    open(){if(destroyed||challengeLocked)return;opened=true;render();},
     toggleReady,
     configurePvp:editPvpBuild,
     quickPvp:chooseQuickPvp,
     // The party window's 退出: leaves and, if the menu is open, shows it without a party.
-    quit(){if(busy||starting||destroyed||!client)return false;leaveParty();return true;},
+    quit(){if(challengeLocked||busy||starting||destroyed||!client)return false;leaveParty();return true;},
     hide(){opened=false;},
-    leave(){if(busy||starting||destroyed)return false;opened=false;leaveParty();return true;},
+    leave(){if(challengeLocked||busy||starting||destroyed)return false;opened=false;leaveParty();return true;},
     get me(){return client?.me??null;},
     get canReady(){return !readyBlocked();},
     // Quick party creates its room with the matched trip and joins without
@@ -332,7 +389,7 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
       client.setProfile(profile(queueMode(),queueRules()));return client.ready(!!value)!==false;
     },
     start(){
-      if(proposal||!client||!room||room.quickQueue||room.phase!=="lobby"||room.leader!==client.me||connection!=="online"||busy||starting||destroyed)return false;
+      if(challengeLocked||proposal||!client||!room||room.quickQueue||room.phase!=="lobby"||room.leader!==client.me||connection!=="online"||busy||starting||destroyed)return false;
       return client.start()!==false;
     },
     editingCharacter(){if(client&&room?.phase==="lobby")client.ready(false);},
@@ -342,6 +399,6 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
       if(room?.quickQueue||!propose(trip,text))return false;
       opened=true;render();return true;
     },
-    destroy(){destroyed=true;quickAbort?.abort();quickButton.remove();pvpEditor?.close();clearProposal();stopCounting?.();changed();window.removeEventListener("hashchange",receiveInvitation);button.remove();actions.classList.remove("has-party");headingObserver?.disconnect();window.removeEventListener("resize",placeActions);actions.style.removeProperty("--town-heading-bottom");if(!starting)client?.close();},
+    destroy(){destroyed=true;stagedChallenge?.close();stagedChallenge=null;quickAbort?.abort();quickButton.remove();pvpEditor?.close();clearProposal();stopCounting?.();changed();window.removeEventListener("hashchange",receiveInvitation);button.remove();actions.classList.remove("has-party");headingObserver?.disconnect();window.removeEventListener("resize",placeActions);actions.style.removeProperty("--town-heading-bottom");if(!starting)client?.close();},
   });
 }

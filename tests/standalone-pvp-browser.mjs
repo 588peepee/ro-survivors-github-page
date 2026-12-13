@@ -162,7 +162,7 @@ try{
  setTime(room.pvp.view().startAt);room.pvp.publish();
  for(const page of pages)await page.waitForFunction(()=>window.__pvpTest.world().coop.started);
  const savedAtStart=await pages[0].evaluate(()=>window.__pvpTest.builds().memory('swordsman').last);assert.equal(savedAtStart.build.stats.str,45);assert.ok(Object.keys(savedAtStart.build.talents).length>0);report.checks.push('last-battle slot updates only when combat starts');
- for(const page of pages)await page.evaluate(()=>{const g=window.__pvpTest.world();if(g.loadout.missingWeapon||g.loadout.pet)throw Error('PVP loadout inherited a pet or cannot attack');const before=g.pickups.length;g.dropPickup('chest',g.player.x,g.player.y,0);if(g.pickups.length!==before)throw Error('PVP accepted equipment drops');g.autoPick=true;g.autoChest=true;g.hp=g.stats.maxHp=1000000;});
+ for(const page of pages)await page.evaluate(()=>{const g=window.__pvpTest.world();if(g.loadout.missingWeapon||g.loadout.pet)throw Error('PVP loadout inherited a pet or cannot attack');const before=g.pickups.length;for(const kind of ['loot','card','egg','drop','mystery'])g.dropPickup(kind,g.player.x,g.player.y,0);if(g.pickups.length!==before)throw Error('PVP accepted equipment drops');g.autoPick=true;g.autoChest=true;g.hp=g.stats.maxHp=1000000;});
  const originalCharacters=await pages[0].evaluate(()=>window.__pvpTest.snapshot());
  const currentStats=await pages[0].evaluate(()=>JSON.stringify(window.__pvpTest.world().stats));
  await pages[0].locator('[data-pvp-configure]').click();await pages[0].locator('#pvp-build-editor').waitFor();
