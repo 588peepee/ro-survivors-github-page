@@ -19,8 +19,8 @@ import { createNativePartyChat } from "../standalone-party-chat.js";
 import { loadStandaloneReleaseNotes, standaloneReleaseNotes, standaloneLatestRelease, renderSplashRelease } from "../standalone-news.js";
 import { capturePyramidPlayer, restorePyramidPlayer, restorePyramidDeityChoice, finishPyramidDeityChoice } from "../standalone-pyramid-player.js";
 import { MAYA_CARD, WORLD_BOSS_BURROW_BONUS, WORLD_BOSS_REPORT_SECS, WORLD_BOSS_RUN_SECS, WORLD_BOSS_PACE, worldBossPoints } from "../standalone-world-boss-protocol.js";
-import { worldBossPlayerId, worldBossServer, askWorldBoss, createWorldBossRun, armWorldBossRun, disarmWorldBossRun, claimWorldBossRun, closeWorldBossRun, currentWorldBossRun, worldBossRunArmed, mountWorldBossHud, mountWorldBossResult, worldBossPanelHtml, mayaPrizesHtml } from "../standalone-world-boss.js";
-import { ANT_NEST_STAGE, ANT_NEST_WORLD_LAYOUT, ANT_HELL_TRAITS, MAYA_ENRAGED_SPRITE, MAYA_PHASES, MAYA_ENRAGE, MAYA_EGGS, MAYA_PET, mayaWorldGear, mayaPhase, mayaEggSpots, mayaBurrowItem, WORLD_BOSS_BURROW_LOOT_CHANCE, MAYA_WORLD_LOOT_TIER, MAYA_WORLD_LOOT_LEVEL, MAYA_LAST_HIT_QUALITY } from "../standalone-ant-hell.js";
+import { worldBossPlayerId, worldBossServer, askWorldBoss, createWorldBossRun, armWorldBossRun, disarmWorldBossRun, claimWorldBossRun, closeWorldBossRun, currentWorldBossRun, worldBossRunArmed, mountWorldBossHud, mountWorldBossResult, worldBossPanelHtml, mayaPrizesHtml, saveMayaRewards } from "../standalone-world-boss.js";
+import { ANT_NEST_STAGE, ANT_NEST_WORLD_LAYOUT, ANT_HELL_TRAITS, MAYA_ENRAGED_SPRITE, MAYA_PHASES, MAYA_ENRAGE, MAYA_EGGS, MAYA_PET, mayaWorldGear, mayaPhase, mayaEggSpots, mayaBurrowItem, WORLD_BOSS_BURROW_LOOT_CHANCE, MAYA_WORLD_LOOT_TIER, MAYA_WORLD_LOOT_LEVEL, MAYA_RELIC_QUALITY } from "../standalone-ant-hell.js";
 import { canPyramidMeleeHit, canPyramidStep, pyramidClearance, keepPyramidPlayerOnSide, pyramidSummonId, pyramidChargeDistance, pyramidLootProtected, capturePyramidResource, restorePyramidResource, pyramidMoveDistance, updatePyramidPartyFlow, pyramidPartyChaseTarget } from "../standalone-pyramid.js";
 import { capturePyramidCombat, restorePyramidCombat, capturePyramidModifiers, restorePyramidModifiers } from "../standalone-stage-state.js";
 import { ActiveWeapon, talentRowRequirement, playMonkFury } from "./soul_linker-JI7_ZzFw.js";
@@ -1270,13 +1270,13 @@ function antQueenFrom(phase,skill){skill.can=(game,boss)=>mayaPhase(boss.worldSh
 function worldBossStandard(game){const o=game.difficulty??{};return Fi.every(f=>(o[f.key]??1)===1)&&o.easy!==1&&o.pace===WORLD_BOSS_PACE&&Br.every(b=>o[b.key]!==1)}
 // Use the normal quiet pickup path for personal rewards. This runs once,
 // immediately before the regular battle save, never through the party channel.
-function collectMayaRewards(game,run){
+function collectMayaRewards(game,run,rankReward){
   if(!game.localStageLoot||run.collected)return;
   run.collected=true;
   const gear=(id,quality)=>game.collect({kind:"loot",ref:id,quality,src:"maya"},undefined,true);
   if(run.lastHitReward===MAYA_CARD){
     game.collect({kind:"card",ref:MAYA_CARD,quality:Gn},undefined,true);
-  }else if(run.lastHitReward)gear(run.lastHitReward,MAYA_LAST_HIT_QUALITY);
+  }else if(run.lastHitReward)gear(run.lastHitReward,MAYA_RELIC_QUALITY);
   if(run.ended!=="defeated"||!run.joined||run.replaced)return;
   if(mg("maya")){
     run.participation=mayaWorldGear(ge);
@@ -1286,6 +1286,10 @@ function collectMayaRewards(game,run){
     game.noEgg.add("maya");
     game.collect({kind:"egg",ref:run.participation,quality:Gn},undefined,true);
   }
+  if(rankReward){
+    gear(rankReward.id,rankReward.quality);
+    run.rankReward=rankReward;
+  }
 }
 
 // These beams are visual only. No item on the ground can be picked up twice.
@@ -1294,7 +1298,7 @@ function mayaVictoryEffect(game,boss,run){
   run.victoryShown=true;
   const card=run.lastHitReward===MAYA_CARD;
   const beams=[game.world3d.addBeam(boss.x-18,boss.y+12,0x89e1ff)];
-  if(run.lastHitReward)beams.push(game.world3d.addBeam(boss.x+18,boss.y+12,card?0xffcf40:Ue[MAYA_LAST_HIT_QUALITY].color));
+  if(run.lastHitReward)beams.push(game.world3d.addBeam(boss.x+18,boss.y+12,card?0xffcf40:Ue[MAYA_RELIC_QUALITY].color));
   if(card)game.addFx(hd(ze("fx_angelwing",boss.x,boss.y,{ms:1200,scale:1.4,tint:0xffd963}),54));
   H.play(card?"ef_angelus":"bs_refinesuccess",.55);
   game.schedule(3,()=>{for(const beam of beams)game.world3d.removeBeam(beam)});
@@ -2440,12 +2444,12 @@ function specialPrizeTip(slot) {
       <div class="muted">${d("En Leal")}</div>${loyal}
     </div></div>`;
   }
-  const quality = MAYA_LAST_HIT_QUALITY;
-  const note = S("Vista previa del último golpe. La calidad y las propiedades de otros premios pueden variar.",
-    "Last-hit preview. Other drops may vary in quality and stats.",
-    "以最後一擊的聖物品質預覽。其他來源的品質與屬性可能不同。",
-    "Prévia do último golpe. A qualidade e os atributos de outros prêmios podem variar.",
-    "とどめ報酬のプレビューです。他の入手方法では品質や性能が異なる場合があります。");
+  const quality = MAYA_RELIC_QUALITY;
+  const note = S("Vista previa de los premios de contribución y último golpe. La calidad y las propiedades de otros premios pueden variar.",
+    "Contribution and last-hit reward preview. Other drops may vary in quality and stats.",
+    "以貢獻獎和最後一擊獎勵的聖物品質預覽。其他來源的品質與屬性可能不同。",
+    "Prévia dos prêmios de contribuição e último golpe. A qualidade e os atributos de outros prêmios podem variar.",
+    "貢献報酬ととどめ報酬のプレビューです。他の入手方法では品質や性能が異なる場合があります。");
   return gl({ uid:"", itemId:id, tier:MAYA_WORLD_LOOT_TIER, ilvl:MAYA_WORLD_LOOT_LEVEL,
     quality, cards:Array(ig(id, quality)).fill(null), affixes:[] }, `<div class="muted">${note}</div>`);
 }
@@ -7943,20 +7947,23 @@ if((q=pt[e])!=null&&q.story||(j=pt[e])!=null&&j.arena||glastStoryRun||worldRun){
   for(const l of r)Tw(t,l.id);Rw(t,{time:0,level:1,kills:0,mvps:[s.bosses[s.bosses.length-1].id],stage:e,win:!0,loot:r,cards:[],eggs:[],baseExp:0,jobExp:0,killsBy:{},skipped:!0});if(onUpdated)await onUpdated();else (i||glast)&&os(t.id)}function standaloneRevivePrice(a){return 50*(a.level+vg(a))}function standaloneReviveOffer(a,e){const g=W;if(a||e||Js||Ot||Ko||er||en()||!g||!Ht||Ht.id==="dev"||g.reviveDeclined||g.glastStory?.escortTimedOut||g.trapAt===-2||!((g.perksLeft.revive??0)>0))return!1;g.state="over",DC(g,!1,null,Ht,()=>{});const c=standaloneRevivePrice(Ht),f=v=>v.toLocaleString(d("es-ES")),t=Te("btn-restart"),s=document.createElement("button"),p=document.createElement("p");s.className="ro-btn primary",s.id="btn-revive",s.textContent=`👼 ${d("Revivir")} · ${f(c)} ${d("Puntos Kafra")}`,t.className="ro-btn",t.textContent=d("Terminar partida"),t.before(s),p.className="muted go-revive-note",Te("go-stats").append(p);const r=()=>{const k=Ho();s.disabled=k<c,p.innerHTML=d("Tienes {n}",{n:Xc(k,f)})+(k<c?` <span class="error">${d("No tienes Puntos Kafra suficientes.")}</span>`:"")};r();const n=()=>{s.remove(),p.remove(),t.className="ro-btn primary",window.removeEventListener("pagehide",o)},o=()=>{W===g&&!Js&&(n(),g.reviveDeclined=!0,Pc(!1))};window.addEventListener("pagehide",o),s.onclick=()=>{if(W!==g||Js)return;const k=Pt();if(!Number.isSafeInteger(k.kafra)||k.kafra<c)return r();const x={...k,kafra:k.kafra-c};if(Yo(x),Pt().kafra!==x.kafra)return r();n(),ve("gameover"),g.perksLeft.revive--,g.perkRevive(),Ts()},t.onclick=o;return!0}function Pc(a,e=!1){var g;if(!W||!Ht)return;if(W.endless)return Js?void 0:dW(a,e);if(standaloneReviveOffer(a,e))return;
   if(!Js&&W.wbRun&&!W.wbRun.finalized){
     const game=W,run=W.wbRun;
-    if(run.saving)return;
-    run.saving=true;
+    if(run.saving)return run.saving;
     game.state="over";
     // Death, party shutdown and the final hit may race. No save or rewards
     // until the winning report or its bounded retry has completed.
-    return run.settle().then(()=>{
+    return run.saving=run.settle().then(()=>{
       if(W!==game||Js||run.closed)return;
       // A host sends "over" on both retreat and victory. Only victory
       // starts the normal pickup countdown on the other party members.
       if(run.lastHitReward||a&&run.joined&&game.lootUntil>=0)run.ended="defeated";
       else if(a&&!run.ended)run.ended=run.over()==="escaped"?"escaped":"time";
-      run.finalized=true;
-      collectMayaRewards(game,run);
-      Pc(a,e);
+      return saveMayaRewards(run,ge,prize=>{
+        if(W!==game||Js||run.closed)return false;
+        run.finalized=true;
+        collectMayaRewards(game,run,prize);
+        Pc(a,e);
+        return !!run.rankReward;
+      });
     });
   }
   if(W?.pvp){if(e){const launch=W.standaloneParty;cl();launch?.onReturn();}return;}const t=!e||!(Ot!=null&&Ot.hasMates());e&&(Ot==null||Ot.abandon()),W.state="over";
