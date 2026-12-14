@@ -2,9 +2,10 @@
 // world boss is always open: the special dungeon shows the shared pool, a world
 // run reports hunt points, the queen burrows instead of dying, her phases follow
 // the shared pool. A run ends five minutes after she arrives, with her burrowing
-// away and a result screen; she also leaves when the event runs out; she becomes
-// mortal once everyone has beaten her; and the others' happenings show in battle.
+// away and a result screen; she also leaves when the event runs out; she dies
+// as soon as everyone has beaten her; and the others' happenings show in battle.
 // node tests/world-boss-browser.mjs
+import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdir, readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -18,8 +19,8 @@ const results = new URL("../test-results/", import.meta.url);
 await mkdir(results, { recursive: true });
 // A small pool, so one player's points (soft ceiling included) reach phase two.
 // The service's clock can jump to the end of the event.
-let shift = 0;
-const boss = createWorldBoss({ times: "always", minutes: 60, firstPool: 900, now: () => Date.now() + shift });
+let shift = 0, rewardRoll = .05;
+const boss = createWorldBoss({ times: "always", minutes: 60, firstPool: 900, random: () => rewardRoll, now: () => Date.now() + shift });
 const service = createPartyServer({ worldBoss: boss });
 const serviceUrl = await service.listen();
 const server = spawn("python3", ["serve_local.py", "--no-browser", "--port", "0", "--party-server", serviceUrl + "/"], { cwd: repo });
@@ -36,7 +37,7 @@ const url = await new Promise((resolve, reject) => {
 });
 
 const hook = `
-window.__wbTest={st,io,OI,II,_e,An,Xe,
+window.__wbTest={st,io,OI,II,_e,An,Xe,Bc,Pt,Ca,jt,Zt,dg,Lh,ig,vb,yg,
  make(job,id='wb-test'){const c={...OI(job),id,name:'世界王測試',slot:0,job,look:{gender:'m',hair:1,hairColor:0,cloth:0},
   record:II(),createdAt:Date.now(),level:50,jobLevel:50};if((_e(job).rank??1)===2)c.promotion=job;io(c);return st(id);},
  app:Es,getWorld:()=>W,close:cl,start:Zi,hideSplash:()=>Gt.hide(),openSpecialDungeons,
@@ -48,6 +49,7 @@ window.__wbTest={st,io,OI,II,_e,An,Xe,
   view=await askWorldBoss(endpoint,{kind:'anon',id:pid,name:c.name,job});armWorldBossRun(createWorldBossRun({endpoint,pid,name:c.name,job,view}));},
  async battle(c){await Zi(c,undefined,{...An,bank:1},'ant_nest');const w=W;await w.world3d.whenReady();w.god=true;
   const [x,y]=w.walk.nearestWalkable(w.player.x+120,w.player.y+120);const maya=w.spawnBoss('maya',x,y);
+  w.nextBoss=w.script.bosses.length;
   for(let i=0;i<2;i++){w.state='playing';w.tick(.05);}return {w,maya};},
  async waitOver(w){for(let i=0;i<200&&w.state!=='over';i++){for(let j=0;j<5&&w.state!=='over';j++)w.tick(.05);await new Promise(r=>setTimeout(r,20));}
   for(let i=0;i<100&&!document.querySelector('#wb-result')?.textContent.includes('#');i++)await new Promise(r=>setTimeout(r,50));}
@@ -58,6 +60,8 @@ let browser;
 try {
   browser = await chromium.launch({ ...(existsSync(chrome) ? { executablePath: chrome } : {}), headless: true, args: ["--enable-unsafe-swiftshader"] });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+  // These assertions check the Traditional Chinese announcements, independent of the browser locale.
+  await context.addInitScript(() => localStorage.setItem("ro-survivors:settings", JSON.stringify({ lang: "zh-TW", muted: true })));
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", error => { errors.push(error.message); console.error("Page error:", error.message); });
@@ -117,7 +121,7 @@ try {
     const note = document.querySelector('#sd-detail [data-out="nest"]').textContent;
     const card = document.querySelector('#sd-detail .stg-boss[data-mob="maya"] small').textContent;
     const rules = document.querySelector('#sd-detail [data-nest-rules]').textContent;
-    if (rules.includes("蟻后寵物蛋")) throw Error("A world hunt advertised the practice-only pet egg");
+    if (!rules.includes("全服最後一擊") || !rules.includes("世界王參與獎") || !rules.includes("蟻后寵物蛋")) throw Error("Missing world reward rules");
     document.querySelector("#sd-go").click();
     let w = null;
     for (let i = 0; i < 400 && !(w = t.getWorld())?.stageId?.startsWith("ant_nest"); i++) await new Promise(r => setTimeout(r, 50));
@@ -186,6 +190,7 @@ try {
     const drops = () => ({ chests: w.pickups.filter(p => p.kind === "chest").length + w.chestsOpened,
       loot: [...w.pickups.filter(p => p.kind === "loot").map(p => p.ref), ...w.runLoot.map(l => l.id)] });
     burrowed.drops = drops();
+    if (w.pickups.some(p => p.kind === "egg" || p.kind === "card")) throw Error("Burrowing gave a pet or card");
     // Her world loot is tier 4 at item level 60, whatever the nest's own tier (one
     // dropped here as a burrow would, besides any the burrow itself dropped).
     w.dropPickup("loot", maya.x, maya.y + 60, 0, 2615, 3, "maya");
@@ -223,6 +228,8 @@ try {
     const clock = { left: run.left(), total: run.left() + w.time - maya.bornAt, mvp: w.mvpUntil - w.time };
     w.time += run.left() - .2;
     t.play(w, 10);
+    await run.finishing;
+    t.play(w, 3);
     const leaving = { hidden: maya.hiddenUntil > w.time, gone: maya.view.alpha < 1 };
     await t.waitOver(w);
     Object.assign(leaving, { removed: maya.removed, dead: maya.dead, meteors: !!w.meteorsOn });
@@ -282,17 +289,206 @@ try {
   // Later events open at least at the floor (50,000): enough other players to empty it.
   for (let i = 0; !boss.view().event.result && i < 200; i++)
     boss.report({ key: `anon:someone-else-${String(i).padStart(5, "0")}`, name: "其他玩家", job: "wizard", run: `run-other-0${i}`, seq: 1, points: 1000 });
-  const end = await page.evaluate(async () => {
-    const t = window.__wbTest, { w, maya } = window.__wbDefeat;
-    for (let i = 0; i < 100 && maya.hpFloor; i++) { await new Promise(r => setTimeout(r, 50)); t.run(w, 41); }
-    const floor = maya.hpFloor, hud = document.querySelector("#wb-hud").textContent;
-    const feed = [...document.querySelectorAll("#wb-hud .wb-feed li")].map(li => li.textContent);
-    t.close();
-    return { floor, hud, feed, removed: !document.querySelector("#wb-hud") };
-  });
+  async function finishMaya() {
+    return page.evaluate(async () => {
+      const t = window.__wbTest, { w, maya } = window.__wbDefeat;
+      const run = t.wbRun();
+      await run.flush();
+      t.play(w, 2);
+      const hud = document.querySelector("#wb-hud").textContent;
+      const feed = [...document.querySelectorAll("#wb-hud .wb-feed li")].map(li => li.textContent);
+      if (!maya.dead || !run.victoryShown || run.ended !== "defeated" || Math.abs(w.closeAt-w.time-15)>.15)
+        throw Error("No automatic victory: "+JSON.stringify({dead:maya.dead,ended:run.ended,left:w.closeAt-w.time}));
+      const drops = w.pickups.filter(p => ["egg","loot","card"].includes(p.kind)).map(p => p.kind);
+      if (w.runEggs.length || w.runLoot.length || w.runCards.length) throw Error("Premature reward");
+      const previous = new Set(t.Pt().inventory.map(item => item.uid));
+      w.time = w.closeAt-.01;
+      t.play(w, 2);
+      await run.finishing;
+      const eggs = w.runEggs.slice(), gear = w.runLoot.slice();
+      if (!document.querySelector('#wb-result [data-reward="participation"]') || document.querySelector('#wb-result [data-reward="last-hit"]'))
+        throw Error("Wrong participation breakdown");
+      const pet = t.Bc().pets.maya, saved = t.st("wb-test").inventory.filter(item => item.src === "maya" && !previous.has(item.uid));
+      t.close();
+      return { floor:maya.hpFloor, hud, feed, removed: !document.querySelector("#wb-hud"), drops, eggs, gear, pet, saved };
+    });
+  }
+  const end = await finishMaya();
   if (end.floor !== 0 || !end.hud.includes("全服已擊敗蟻后") || !end.removed || !end.feed.some(line => line.includes("最後一擊")))
     throw Error("Defeat did not reach the battle: " + JSON.stringify(end));
   console.log("End:", JSON.stringify(end));
+  assert.deepEqual(end.drops, []);
+  assert.deepEqual(end.eggs, [9149]);
+  assert.equal(end.pet.intimacy, 250);
+  assert.deepEqual(end.gear, []);
+
+  // After hatching the companion, the next event awards one piece of gear.
+  shift = boss.view().event.endsAt - Date.now() + 1000;
+  await page.evaluate(async () => {
+    const t = window.__wbTest, c = t.st("wb-test");
+    await t.armWorld(c);
+    window.__wbDefeat = await t.battle(c);
+  });
+  for (let i = 0; !boss.view().event.result && i < 200; i++)
+    boss.report({ key: `anon:someone-else-00000${i}`, name: "其他玩家", job: "wizard", run: `run-other-0${i}`, seq: 1, points: 1000 });
+  const owned = await finishMaya();
+  assert.deepEqual(owned.eggs, []);
+  assert.deepEqual(owned.pet, end.pet);
+  assert.equal(owned.gear.length, 1);
+  const [reward] = owned.gear;
+  assert.deepEqual(owned.drops, []);
+  assert.ok([2234, 2235, 2615].includes(reward.id));
+  assert.equal(owned.saved.length, 1);
+  assert.equal(owned.saved[0].itemId, reward.id);
+  assert.equal(owned.saved[0].tier, 4);
+  assert.equal(owned.saved[0].ilvl, 60);
+  assert.ok(owned.saved[0].quality >= 3);
+
+  // Starting from an already closed event cannot mint a second reward.
+  const replayed = await page.evaluate(async () => {
+    const t = window.__wbTest, c = t.st("wb-test");
+    await t.armWorld(c);
+    const { w, maya } = await t.battle(c);
+    maya.hp = 0;
+    w.killEnemy(maya);
+    const prize = w.pickups.some(p => ["egg","loot"].includes(p.kind));
+    t.close();
+    return prize;
+  });
+  assert.equal(replayed, false);
+
+  // No personal prize from another player's announcement. The real winner
+  // receives both items once, through the normal battle save.
+  const beforePrize = await page.evaluate(() => window.__wbTest.Pt().cards[4146] ?? 0);
+  assert.equal(beforePrize, 0, "other players' victory notices must not grant a card");
+  for (const [roll, id, title] of [[.05, 4146, "蟻后卡片"], [.2, 2234, "后冠"], [.5, 2235, "王冠"]]) {
+    rewardRoll = roll;
+    shift = boss.view().event.endsAt - Date.now() + 1000;
+    const current = boss.view().event;
+    for (let i = 0; boss.view().event.left > 5 && i < 200; i++)
+      boss.report(reportForPool(i, Math.min(1000, current.max * .1, boss.view().event.left - 5)));
+    assert.equal(boss.view().event.left, 5);
+    const prize = await page.evaluate(async item => {
+      const t = window.__wbTest, c = t.st("wb-test");
+      await t.armWorld(c);
+      const { w, maya } = await t.battle(c), r = t.wbRun();
+      await r.flush();
+      const count = () => item === 4146 ? t.Pt().cards[item] ?? 0 : t.Pt().inventory.filter(i => i.itemId === item).length;
+      const before = count();
+      // Force normal MVP rolls to Epic so an accidental shared quality roll cannot pass.
+      w.rollT3GearQuality = () => 3;
+      const prior = new Set(t.Pt().inventory.map(i => i.uid));
+      r.add(100);
+      if(item===4146){
+        // Final points make the kill at the exact five-minute boundary.
+        w.time+=r.left();
+        t.play(w,1);
+        await r.finishing;
+      }else{
+        // A queen already underground must die without a second burrow.
+        maya.hiddenUntil=w.time+2;maya.view.alpha=0;
+        await r.flush();
+      }
+      t.play(w,2);
+      const feed = document.querySelector("#wb-hud .wb-feed").textContent;
+      if (r.lastHitReward !== item || !maya.dead || !r.victoryShown || count() !== before || !w.wbSafe)
+        throw Error("Wrong victory: " + JSON.stringify({feed,item,actual:r.lastHitReward,dead:maya.dead,ended:r.ended}));
+      if(w.closeAt-w.time<14.8||w.closeAt-w.time>15)throw Error("Lost victory time");
+      if (w.runCards.includes(4146) || t.dg.maya || w.pickups.some(p => ["card","loot","egg"].includes(p.kind))) throw Error("Manual prize");
+      w.god=false;const hp=w.hp;w.hurtPlayer(1000,undefined,true);
+      if(w.hp!==hp)throw Error("Damaged in victory countdown");
+      w.time=w.closeAt-.01;
+      t.play(w,2);
+      w.events.onGameOver(true);
+      await r.finishing;
+      const result = document.querySelector("#wb-result");
+      const prizes = [...result.querySelectorAll(".wb-reward")].map(n=>[n.dataset.reward,n.querySelector("strong").textContent]);
+      const saved=t.Pt().inventory.filter(i=>!prior.has(i.uid)&&i.src==="maya").map(i=>[i.itemId,i.quality,i.tier,i.ilvl]);
+      const relic=result.querySelector('[data-reward="last-hit"] small').textContent.includes("聖物");
+      return {feed,prizes,delta:count()-before,bonus:r.participation,card:!!result.querySelector(".wb-card-prize"),saved,relic};
+    }, id);
+    assert.equal(prize.delta, id===prize.bonus?2:1);
+    assert.ok(prize.feed.includes(`全服已擊敗蟻后！ 最後一擊: 世界王測試，獲得[${title}]`));
+    assert.deepEqual(prize.prizes[0],["last-hit",title]);
+    assert.equal(prize.prizes[1][0],"participation");
+    assert.equal(prize.prizes.length,2);
+    assert.equal(prize.card,id===4146);
+    assert.equal(prize.relic,id!==4146);
+    assert.deepEqual(prize.saved, [...(id===4146?[]:[[id,5,4,60]]),[prize.bonus,3,4,60]]);
+    if(prize.card)await page.locator("#wb-result").screenshot({path:fileURLToPath(new URL("maya-rewards.png",results)),animations:"disabled",timeout:6000});
+    await page.evaluate(()=>window.__wbTest.close());
+    console.log("Last hit:", prize.feed);
+  }
+  function reportForPool(i,points) {
+    return {key:"anon:test-finish-"+String(i).padStart(8,"0"),name:"世界王測試",job:"knight",run:"fill-run-"+i,seq:1,points};
+  }
+
+  // A player can fall between sending the final hit and receiving its
+  // receipt. Save once after that reply, even with a repeated game-over.
+  rewardRoll = .98;
+  shift = boss.view().event.endsAt - Date.now() + 1000;
+  for (let i = 0; boss.view().event.left > 5 && i < 250; i++)
+    boss.report(reportForPool(i, Math.min(1000, boss.view().event.left - 5)));
+  const late = await page.evaluate(async () => {
+    const t = window.__wbTest, c = t.st("wb-test");
+    await t.armWorld(c);
+    const { w } = await t.battle(c), r = t.wbRun();
+    await r.flush();
+    const count = () => t.Pt().inventory.filter(i => i.src === "maya").length;
+    const before = count();
+    w.rollT3GearQuality = () => 3;
+    r.add(100);
+    const sending = r.flush();
+    w.events.onGameOver(false);
+    w.events.onGameOver(false);
+    if (before !== count() || r.finished) throw Error("Settled while the winning batch was in flight");
+    await sending;
+    await r.finishing;
+    const result = {item:r.lastHitReward, qualities:w.runLoot.map(i=>i.quality), count:count()-before, rows:document.querySelectorAll("#wb-result .wb-reward").length};
+    t.close();
+    return result;
+  });
+  assert.deepEqual(late, {item:2615,qualities:[5,3],count:2,rows:2});
+
+  const card = await page.evaluate(async () => {
+    const t=window.__wbTest, c=t.st("wb-test"), img=new Image();
+    img.src=t.Ca(4146); await img.decode();
+    const shield={...t.Lh(2104,t.ig(2104,4)),quality:4,tier:4,refine:0,affixes:[]};
+    c.inventory.push(shield);c.equipped.shield=shield.uid;
+    const error=t.vb(c,shield.uid,0,4146);
+    if(error)throw Error(error);
+    t.io(c);
+    await t.start(t.st("wb-test"),undefined,{...t.An,bank:1},"ant_nest");
+    const w=t.getWorld();await w.world3d.whenReady();
+    const chance=w.stats.ext.mayaCounter;
+    const mob=w.spawnEnemy("andre",1,false,{x:w.player.x+150,y:w.player.y});
+    w.god=false;w.pickShieldUntil=0;w.stats.flee=0;w.stats.ext.mayaCounter=1;
+    const hit=(atk,matk,distance,pure,vanish=false)=>{
+      mob.x=w.player.x+distance;mob.y=w.player.y;
+      mob.hp=mob.maxHp=5000;
+      Object.assign(w.stats,{atk,matk});
+      const hp=w.hp;
+      w.hurtPlayer(20,mob,pure);
+      if(w.hp!==hp || mob.hp!==5000)throw Error("Expected a blocked hit and a travelling bolt");
+      // Changing stats after firing must not change the bolt already in flight.
+      Object.assign(w.stats,{atk:1,matk:1});
+      if(vanish)mob.removed=true;
+      for(let i=0;i<12;i++)w.updateFxList(50);
+      mob.removed=false;
+      return 5000-mob.hp;
+    };
+    const hits=[hit(123,52,8,false),hit(31,222,240,false),hit(65,45,240,true),hit(72,50,20,false,true)];
+    const hp=w.hp;
+    w.hurtPlayer(10,undefined,true);
+    const noSource=hp-w.hp;
+    w.stats.ext.mayaCounter=0;
+    w.hurtPlayer(10,mob,true);
+    const unblocked=hp-w.hp-noSource;
+    const state={name:t.jt(4146),size:[img.naturalWidth,img.naturalHeight],tier:t.Zt[4146].tier,chance,hits,noSource,unblocked};
+    t.close();return state;
+  });
+  assert.deepEqual(card,{name:"蟻后卡片",size:[300,400],tier:4,chance:.10,hits:[1230,2220,650,0],noSource:10,unblocked:10});
+  console.log("Maya counter:",JSON.stringify(card));
 
   // A battle that is not at the standard difficulty (a resumed practice save, say)
   // does not take the armed run: it is practice, and nothing is reported.
