@@ -2387,7 +2387,8 @@
     "gef_dun01": "maps/gef_dun01/map.json",
     "anthell02": "maps/anthell02/map.json",
     "c_tower2": "maps/c_tower2/map.json",
-    "lhz_dun01": "maps/lhz_dun01/map.json"
+    "lhz_dun01": "maps/lhz_dun01/map.json",
+    "lhz_dun01_arena": "maps/lhz_dun01/arena/map.json"
   },
   "characters": {
     "bodies": {
