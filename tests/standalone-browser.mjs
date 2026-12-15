@@ -5,9 +5,11 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { STANDALONE_GEAR_IDS } from "../ro-survivors-frontend-2026-12-02/standalone-content.js";
+import { verifySkillJewels } from "./skill-jewels-browser.mjs";
 import { verifyTalentGates } from "./talent-gates-browser.mjs";
 import { verifyFalcon } from "./falcon-browser.mjs";
 import { verifyMount } from "./mount-browser.mjs";
+import { verifyStealth } from "./stealth-browser.mjs";
 import { verifyInventoryEquip } from "./inventory-equip-browser.mjs";
 import { verifyCardScores, verifyMonsterCards } from "./monster-cards-browser.mjs";
 import { verifyGearDrops } from "./gear-drops-browser.mjs";
@@ -45,6 +47,7 @@ const url = await new Promise((resolve, reject) => {
 // are never written into the shipped game or the user's browser profile.
 const hook = `
 window.__roTest={camera:ut,movementScale:pm,skillDeityMinimum:Hu.level,
+ skillJewels,advancedSkillsFor,glastAdvancement,pg,yi,
  OI,II,BI,Aw,vg,yg,st,io,Yo,Pt,js,za,Wt,Ae,Zt,It,we,Gr,na,f_,PB,qB,QU,A3,
  Rw,ao,ob,Rk,ub,Lh,ig,kn,X5,LG,Ta,RE,Cn,Qs,ox,I1,e3,sC,MI,Bc,ww,D5,b9,g9,$h,ug,Rc,Lv,
  achievements:aC,saveAchievements:ad,closeStylist:t3,
@@ -221,6 +224,8 @@ try {
   });
 
   console.log('Combat rules:',JSON.stringify(report.combatRules));
+  report.stealth = await verifyStealth(page);
+  console.log("Stealth:", JSON.stringify(report.stealth));
 
   report.jeweler = await page.evaluate(async () => {
     const t = window.__roTest, c = t.make('swordsman');
@@ -245,6 +250,11 @@ try {
   });
   assert.ok(report.jeweler.tabs.every(t => !t.hidden));
   await page.locator("#jw-close").click();
+
+  const beforeJewels = await page.evaluate(() => window.__roTest.Pt());
+  report.skillJewels = await verifySkillJewels(page);
+  await page.evaluate(stash => window.__roTest.Yo(stash), beforeJewels);
+  console.log("Skill jewels:", report.skillJewels);
 
   report.collection = await page.evaluate(async () => {
     const t=window.__roTest, store=t.createStandaloneCollectionStore(t.collectionAdapters);
@@ -755,9 +765,14 @@ try {
     const names=(await caches.keys()).filter(n=>n.startsWith('ro-shell-'));
     const cache=await caches.open(names[0]);
     const cachedModule = async file => !!await cache.match(new URL(file,location.href));
-    return {names,content:await cachedModule('standalone-content.js'),jeweler:await cachedModule('standalone-jeweler.js'),
+    const assets = await caches.open((await caches.keys()).find(name => name.startsWith("ro-assets-")));
+    const index = await (await assets.match("assets/startup-packs.json")).json();
+    const startup = await Promise.all(index.startup.packs.map(pack => assets.match("assets/" + pack.file)));
+    return {names, startup: startup.every(Boolean), registry: await cachedModule('extensions/registry.js'),
+      content:await cachedModule('standalone-content.js'),jeweler:await cachedModule('standalone-jeweler.js'),
       geffen:await cachedModule('standalone-geffen-dungeon.js'),fury:await cachedModule('standalone-boss-fury.js')};
   });
+  assert.ok(report.cache.startup && report.cache.registry);
   assert.ok(report.cache.content&&report.cache.jeweler&&report.cache.geffen&&report.cache.fury);
   // Registration can become ready before clients.claim() controls this first tab.
   await offline.waitForFunction(()=>!!navigator.serviceWorker.controller);
