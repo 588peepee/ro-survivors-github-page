@@ -8167,7 +8167,7 @@ if((q=pt[e])!=null&&q.story||(j=pt[e])!=null&&j.arena||glastStoryRun||worldRun){
   }
   const showBiolabStory = s === BIOLAB_STORY_ID;
   const k=["fx_angelwing","fx_angelfeather"];
-  if (showBiolabStory) k.push("npc_princess", "npc_guard", "npc_lab_director");
+  if (showBiolabStory) k.push("npc_princess", "npc_lab_director");
   if (xn(s) >= 4) k.push(BIOLAB_AURA);
   if (s === CLOCK_TOWER_ID) re.str("str_stonecurse");
   const [M, , , glastActors, labActors, palace] = await Promise.all([
